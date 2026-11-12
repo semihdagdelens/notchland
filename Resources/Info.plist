@@ -43,7 +43,7 @@
     <key>NSRemindersUsageDescription</key>
     <string>Notchland, hatırlatıcılarınızı notch'ta listelemek için Hatırlatıcılar'a erişir.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Notchland, hızlı notlarınızı Notlar uygulamasındaki “Notchland” klasörüyle eşitlemek için Notlar'ı, format değiştiricide seçili dosyaları okumak için Finder'ı denetler.</string>
+    <string>Notchland, hızlı notlarınızı Notlar uygulamasındaki “Notchland” klasörüyle eşitlemek için Notlar'ı, format değiştiricide seçili dosyaları okumak için Finder'ı, çalan çalma listesini göstermek için Müzik'i denetler.</string>
     <key>NSDesktopFolderUsageDescription</key>
     <string>Notchland, Masaüstüne kaydedilen ekran görüntülerini pano geçmişine eklemek için bu klasöre erişir.</string>
     <key>NSDocumentsFolderUsageDescription</key>

@@ -41,6 +41,7 @@ final class MediaController {
         didSet {
             visualizer.update(track)
             history.update(track)
+            playQueue.update(track)
             if track?.title != oldValue?.title || track?.artist != oldValue?.artist {
                 onTrackChange?(track)
             }
@@ -55,6 +56,9 @@ final class MediaController {
 
     /// Wrapped sekmesi için dinleme geçmişi.
     let history = ListeningHistory()
+
+    /// Music'te çalan çalma listesi ve sıradaki parçalar.
+    let playQueue = PlayQueue()
 
     /// Kapaktan çıkarılan baskın renk (notch arka planı için); kapak yoksa nil.
     private(set) var artworkColor: NSColor?

@@ -107,6 +107,10 @@ final class KeyboardNavigator {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.showLyrics.toggle() }
                 return true
             }
+            if characters == "q" && flags.isDisjoint(with: [.command, .control, .option]) && media.playQueue.isAvailable {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.showQueue.toggle() }
+                return true
+            }
             if characters == "t" && flags.isDisjoint(with: [.command, .control, .option]) && state.showLyrics {
                 AppSettings.shared.translateLyrics.toggle()
                 return true
