@@ -728,17 +728,7 @@ final class NotchState {
     }
     /// Ana sayfada şarkı sözleri paneli açık mı (kalıcı).
     var showLyrics = UserDefaults.standard.bool(forKey: "showLyrics") {
-        didSet {
-            UserDefaults.standard.set(showLyrics, forKey: "showLyrics")
-            if showLyrics { showQueue = false }
-        }
-    }
-    /// Ana sayfada çalma listesi paneli açık mı (kalıcı); sözlerle aynı yeri paylaşır.
-    var showQueue = UserDefaults.standard.bool(forKey: "showQueue") {
-        didSet {
-            UserDefaults.standard.set(showQueue, forKey: "showQueue")
-            if showQueue { showLyrics = false }
-        }
+        didSet { UserDefaults.standard.set(showLyrics, forKey: "showLyrics") }
     }
     /// Başka bir uygulamadan dosya/içerik sürükleniyor.
     var isDraggingContent = false

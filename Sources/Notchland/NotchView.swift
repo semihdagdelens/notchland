@@ -112,7 +112,7 @@ struct NotchView: View {
                             } else {
                             switch state.tab {
                             case .home:
-                                HomeContent(state: state, media: media, weather: weather, lyrics: lyrics, koci: koci, battery: battery)
+                                HomeContent(state: state, media: media, weather: weather, lyrics: lyrics, koci: koci, battery: battery, calendar: calendar)
                             case .calendar:
                                 CalendarTabView(state: state, calendar: calendar, weather: weather)
                             case .clipboard:
@@ -338,6 +338,7 @@ private struct HomeContent: View {
     let lyrics: LyricsService
     let koci: Koci
     let battery: BatteryMonitor
+    let calendar: CalendarService
 
     var body: some View {
         HStack(spacing: 16) {
@@ -345,20 +346,17 @@ private struct HomeContent: View {
                 NowPlayingView(track: track, media: media, state: state, lyrics: lyrics)
                     .frame(width: 250)
                 LyricsView(track: track, lyrics: lyrics, media: media)
-            } else if let track = media.track, state.showsQueue(media) {
-                NowPlayingView(track: track, media: media, state: state, lyrics: lyrics)
-                    .frame(width: 250)
-                PlayQueueView(state: state, queue: media.playQueue)
             } else if let track = media.track {
                 NowPlayingView(track: track, media: media, state: state, lyrics: lyrics)
-            } else if AppSettings.shared.showKoci {
-                KociCorner(koci: koci, media: media, battery: battery)
             } else {
-                Text("Çalan bir şey yok")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if AppSettings.shared.showKoci {
+                    // Koci kendi genişliğinde kalsın; kalan alan özet sütununa.
+                    KociCorner(koci: koci, media: media, battery: battery)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                IdleGlance(state: state, media: media, calendar: calendar)
             }
-            if media.track == nil || !state.showsSidePanel(media) {
+            if media.track == nil || !state.showLyrics {
                 VStack(alignment: .trailing, spacing: 6) {
                     ClockView()
                     WeatherBadge(weather: weather)
@@ -366,13 +364,6 @@ private struct HomeContent: View {
             }
         }
     }
-}
-
-extension NotchState {
-    /// Çalma listesi paneli açık ve gösterecek bir şeyi var (yalnızca Music'te).
-    func showsQueue(_ media: MediaController) -> Bool { showQueue && media.playQueue.isAvailable }
-    /// Ana sayfada kapağın yanında sözler ya da çalma listesi açık; çalan parça dar sütuna geçer.
-    func showsSidePanel(_ media: MediaController) -> Bool { showLyrics || showsQueue(media) }
 }
 
 private struct NowPlayingView: View {
@@ -384,12 +375,6 @@ private struct NowPlayingView: View {
     private func toggleLyrics() {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.showLyrics.toggle() }
     }
-
-    private func toggleQueue() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.showQueue.toggle() }
-    }
-
-    private var isCompact: Bool { state.showsSidePanel(media) }
 
     /// Sözler açıkken ve Türkçe değilken çeviri düğmesi görünür.
     private var showsTranslateButton: Bool {
@@ -403,7 +388,7 @@ private struct NowPlayingView: View {
     var body: some View {
         HStack(spacing: 14) {
             // Sözler açıkken yan sütun dardır; kapak yalnızca tek başınayken panelle büyür.
-            let artwork = isCompact ? 72 : max(72, NotchWindowController.expandedSize.height - 118)
+            let artwork = state.showLyrics ? 72 : max(72, NotchWindowController.expandedSize.height - 118)
             ArtworkView(track: track)
                 .frame(width: artwork, height: artwork)
 
@@ -425,7 +410,7 @@ private struct NowPlayingView: View {
                     ProgressBar(track: track)
                 }
                 // Sözler açıkken sütun dardır; geniş aralıkla düğmeler taşıp sözlerin üstüne biner.
-                HStack(spacing: isCompact ? 12 : 22) {
+                HStack(spacing: state.showLyrics ? 12 : 22) {
                     MediaButton(symbol: "backward.fill") { media.previous() }
                         .keyStop(state, .home, "previous", order: 0) { media.previous() }
                     MediaButton(symbol: track.isPlaying ? "pause.fill" : "play.fill") { media.playPause() }
@@ -440,17 +425,6 @@ private struct NowPlayingView: View {
                     .buttonStyle(.plain)
                     .help("Şarkı sözleri")
                     .keyStop(state, .home, "lyrics", order: 3, action: toggleLyrics)
-                    if media.playQueue.isAvailable {
-                        Button(action: toggleQueue) {
-                            Image(systemName: "music.note.list")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(state.showQueue ? Color.white : Color.white.opacity(0.4))
-                        }
-                        .buttonStyle(.plain)
-                        .help("Çalma listesi")
-                        .keyStop(state, .home, "queue", order: 4, action: toggleQueue)
-                        .transition(.opacity)
-                    }
                     if showsTranslateButton {
                         Button {
                             AppSettings.shared.translateLyrics.toggle()
@@ -461,7 +435,7 @@ private struct NowPlayingView: View {
                         }
                         .buttonStyle(.plain)
                         .help("Türkçe çeviri")
-                        .keyStop(state, .home, "translate", order: 5) { AppSettings.shared.translateLyrics.toggle() }
+                        .keyStop(state, .home, "translate", order: 4) { AppSettings.shared.translateLyrics.toggle() }
                         .transition(.opacity)
                     }
                 }
