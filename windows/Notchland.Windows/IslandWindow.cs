@@ -55,7 +55,9 @@ sealed class IslandWindow : Window
     readonly HomePage homePage;
     readonly ShortcutsPage shortcutsPage;
     readonly KeyNavigator navigator;
+    readonly Border shortcutsButton;
     PanelPage? current;
+    PanelPage? lastRealPage;
 
     bool expanded, keyboardOpened, dragging, outgoingDrag, noticeShowing;
     string? noticePath;
@@ -113,11 +115,18 @@ sealed class IslandWindow : Window
         collapsedLayer.Children.Add(noticeLayer);
 
         // Açıkken: üstte saat, sekmeler, pil; altta sayfa.
-        var header = UI.Columns(UI.Px(96), UI.Star(), UI.Px(96));
+        var header = UI.Columns(UI.Px(110), UI.Star(), UI.Px(110));
         header.Margin = new Thickness(20, 6, 20, 0);
         header.Children.Add(headerClock.At(0, 0));
         header.Children.Add(tabBar.At(0, 1));
-        header.Children.Add(headerBattery.At(0, 2));
+        /// Mac'teki gibi pilin yanında kısayol tablosunun düğmesi.
+        shortcutsButton = UI.Clickable(UI.Glyph("\uE765", 15), () => { if (current == shortcutsPage) Select(lastRealPage ?? pages[0]); else Select(shortcutsPage!); },
+            padding: new Thickness(9, 6, 9, 6), tip: "Kısayollar");
+        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        right.Children.Add(shortcutsButton);
+        right.Children.Add(new Border { Width = 8 });
+        right.Children.Add(headerBattery);
+        header.Children.Add(right.At(0, 2));
 
         // Dosya sürüklenince sayfanın üstünde iki bırakma alanı: raf ve format çarkı.
         shelfZone = Zone(UI.G.Folder, "Rafa ekle", "Dosyalar burada bekler");
@@ -209,6 +218,11 @@ sealed class IslandWindow : Window
         island.Drop += OnDrop;
 
         PreviewKeyDown += OnKey;
+        PreviewTextInput += (_, e) =>
+        {
+            if (!expanded || recorder != null || Keyboard.FocusedElement is TextBox) return;
+            if (current?.HandleText(e.Text) == true) e.Handled = true;
+        };
         Deactivated += (_, _) =>
         {
             if (recorder != null) StopRecording();
@@ -546,7 +560,7 @@ sealed class IslandWindow : Window
 
     void PaintTabs()
     {
-        foreach (var (page, b) in tabButtons)
+        foreach (var (page, b) in tabButtons.Append(new(shortcutsPage, shortcutsButton)))
         {
             bool on = page == current;
             b.Tag = on ? UI.Selected : null;
@@ -561,6 +575,7 @@ sealed class IslandWindow : Window
         current = page;
         navigator.Reset();
         pageHost.Child = page.View;
+        if (page != shortcutsPage) lastRealPage = page;
         PaintTabs();
         if (expanded)
         {
@@ -610,11 +625,13 @@ sealed class IslandWindow : Window
         {
             if (inText) { Keyboard.ClearFocus(); Focus(); }
             else if (navigator.HasSelection) navigator.Reset();
-            else Collapse();
+            else if (current?.HandleKey(Key.Escape) != true) Collapse();
             e.Handled = true;
             return;
         }
         if (inText) return;
+        /// Sayfanın kendi tuşları önce (hesap makinesinde Enter "=", Sil geri alır); klavyeyle bir düğme seçiliyse o çalışır.
+        if (!navigator.HasSelection && current?.HandleKey(key) == true) { e.Handled = true; return; }
         switch (key)
         {
             case Key.Down or Key.Up:
@@ -649,7 +666,7 @@ sealed class IslandWindow : Window
                 e.Handled = navigator.Activate();
                 return;
         }
-        if (key >= Key.D1 && key <= Key.D9 && key - Key.D1 < pages.Count && Keyboard.Modifiers == ModifierKeys.None)
+        if (current?.CapturesTyping != true && key >= Key.D1 && key <= Key.D9 && key - Key.D1 < pages.Count && Keyboard.Modifiers == ModifierKeys.None)
         {
             Select(pages[key - Key.D1]);
             e.Handled = true;

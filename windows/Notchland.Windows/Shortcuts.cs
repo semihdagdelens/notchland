@@ -174,7 +174,8 @@ sealed class HotkeyManager
         id >= 100 && id - 100 < Shortcuts.All.Length ? (AppShortcut)(id - 100) : null;
 }
 
-/// Bütün kısayolların tablosu (Ctrl+Alt+K); panelin içine sığacak şekilde üç sütun.
+/// Bütün kısayolların tablosu (Ctrl+Alt+K ya da sekme çubuğunun sağındaki klavye düğmesi);
+/// Mac'teki gibi üç sütun, altta gezinme ipuçları.
 sealed class ShortcutsPage : PanelPage
 {
     readonly Grid root;
@@ -182,39 +183,41 @@ sealed class ShortcutsPage : PanelPage
 
     public override string Id => "shortcuts";
     public override string Name => "Kısayollar";
-    public override string Glyph => "";
+    public override string Glyph => "\uE765";
     public override FrameworkElement View => root;
 
     public ShortcutsPage(IslandWindow w) : base(w)
     {
-        root = UI.Rows(UI.Auto, UI.Px(6), UI.Star());
-        var head = UI.Columns(UI.Star(), UI.Auto);
-        head.Children.Add(UI.Text("Kısayollar", 13, UI.Fg, FontWeights.Bold).At(0, 0));
-        head.Children.Add(UI.Pill("Değiştir", () => W.ShowPage("settings"), UI.G.Settings).At(0, 1));
-        root.Children.Add(head.At(0));
-        root.Children.Add(UI.VScroll(grid).At(2));
+        var title = UI.Text("Kısayollar", 15, UI.Fg, FontWeights.Bold);
+        title.Margin = new Thickness(2, 0, 0, 6);
+        var footer = UI.Text("Aynı kısayol kapatır · ← → sekme değiştirir · ↓ sayfadaki düğmelere iner · Esc kapatır · Ayarlar'dan değiştirilir", 11, UI.Faint);
+        footer.Margin = new Thickness(2, 6, 0, 0);
+        root = UI.Rows(UI.Auto, UI.Star(), UI.Auto);
+        root.Children.Add(title.At(0));
+        root.Children.Add(UI.VScroll(grid).At(1));
+        root.Children.Add(footer.At(2));
     }
 
     /// Kapalı kısayollar ve gizli sekmelerinkiler listelenmez; yalnızca gerçekten çalışanlar görünür.
     protected override void OnShown()
     {
         grid.Children.Clear();
-        var rows = Shortcuts.All
-            .Where(s => s.IsEnabled() && (s.PageId() is not string id || W.IsPageVisible(id)))
-            .Select(s => (s.Glyph(), s.Title(), s.Label()))
-            .Concat(new[]
-            {
-                ("", "Sekmeler arasında", "← →  ·  1–9"),
-                ("", "Sayfa içinde gezin", "↑ ↓  ·  Enter"),
-                ("", "Seçileni sil", "Delete"),
-            });
-        foreach (var (glyph, title, keys) in rows)
+        foreach (var s in Shortcuts.All.Where(s => s.IsEnabled() && (s.PageId() is not string id || id == "shortcuts" || W.IsPageVisible(id))))
         {
-            var g = UI.Columns(UI.Px(20), UI.Star(), UI.Auto);
-            g.Margin = new Thickness(0, 2, 14, 2);
-            g.Children.Add(UI.Glyph(glyph, 11, UI.Faint).At(0, 0));
-            g.Children.Add(UI.Text(title, 12, UI.Dim).At(0, 1));
-            g.Children.Add(UI.Text(keys, 11, UI.Fg, FontWeights.SemiBold).At(0, 2));
+            var g = UI.Columns(UI.Px(26), UI.Star(), UI.Auto);
+            g.Margin = new Thickness(0, 2, 22, 2);
+            g.Children.Add(UI.Glyph(s.Glyph(), 14, UI.Dim).At(0, 0));
+            var t = UI.Text(s == AppShortcut.Table ? "Bu tablo" : s.Title(), 14, UI.Fg, FontWeights.Medium);
+            g.Children.Add(t.At(0, 1));
+            var badge = new Border
+            {
+                Background = UI.Brush(0x24FFFFFF),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 2, 8, 2),
+                Child = UI.Text(s.Label().Replace("+", " "), 12, UI.Fg, FontWeights.Bold),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            g.Children.Add(badge.At(0, 2));
             grid.Children.Add(g);
         }
     }

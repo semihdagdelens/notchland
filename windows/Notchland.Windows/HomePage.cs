@@ -23,6 +23,12 @@ abstract class PanelPage
     protected virtual void OnShown() { }
     protected virtual void OnHidden() { }
 
+    /// Sayfanın kendi tuşları (ör. hesap makinesi). true dönerse tuş başka işe gitmez.
+    public virtual bool HandleKey(System.Windows.Input.Key key) => false;
+    public virtual bool HandleText(string text) => false;
+    /// Rakam tuşları sekme değiştirmek yerine sayfaya yazılır.
+    public virtual bool CapturesTyping => false;
+
     public static readonly CultureInfo Tr = new("tr-TR");
 }
 

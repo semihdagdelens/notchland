@@ -21,7 +21,7 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 - **Sistem**: işlemci, bellek, ağ ve disk, küçük grafiklerle.
 - **Notlar**: hızlı notlar (Enter ekler, çift tık düzenler).
 - **Ayarlar**: müzik çalarken kapağı gösterme, tam ekranda gizleme, Windows açılınca başlatma, panel boyutu, hava durumu şehri; sekmelerin sırası ve gizlenmesi; her kısayolu değiştirme ya da kapatma; format çarkı ayarları.
-- **Hesap makinesi**: yazdıkça sonuç; `^`, `%`, `√`, `π`, parantez; ondalık için virgül de olur. Geçmişi tutar.
+- **Hesap makinesi**: Mac'teki gibi solda geçmiş, ifade ve sonuç, sağda tuş takımı. Klavyeyle de yazılır (rakamlar, + - * / %, parantez, Enter, Sil; Esc temizler). Sonuca tıklayınca kopyalanır, geçmişteki sonuca tıklayınca ifadeye alınır.
 
 **Format çarkı**
 - Explorer'dan bir dosyayı **Alt basılıyken** sürükle: çark imlecin altında açılır, dosyayı bir dilime bırak. **Ctrl+Alt+F** Explorer'daki seçimi (yoksa panodaki dosyayı, görseli ya da video bağlantısını) açar. Adaya sürüklenen dosya için de "Format çarkı" alanı çıkar.
@@ -33,7 +33,7 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 
 ## Kısayollar
 
-Hepsi Ayarlar › Kısayollar'dan değiştirilebilir ya da kapatılabilir. **Ctrl+Alt+K** tablolarını gösterir.
+Hepsi Ayarlar › Kısayollar'dan değiştirilebilir ya da kapatılabilir. **Ctrl+Alt+K** ya da sekme çubuğunun sağındaki klavye düğmesi hepsinin tablosunu gösterir.
 
 | Kısayol | Ne yapar |
 |---|---|
