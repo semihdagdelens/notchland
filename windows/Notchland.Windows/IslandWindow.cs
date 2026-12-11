@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,37 +25,50 @@ sealed class IslandWindow : Window
     public ShelfStore Shelf { get; } = new();
     public SystemStats Stats { get; } = new();
     public NotesStore Notes { get; } = new();
+    public ConversionHistory History { get; } = new();
+    public FormatWheel Wheel { get; }
+    public HotkeyManager? Hotkeys { get; private set; }
 
     const double WindowWidth = 960, WindowHeight = 420;
     /// Boşta ince bir çizgi: büyütülmüş tarayıcıların sekmelerini örtmesin.
-    static readonly Size IdleSize = new(160, 7), LiveSize = new(290, 32);
-    const int HotkeyToggle = 1, HotkeyClipboard = 2;
+    static readonly Size IdleSize = new(160, 7), LiveSize = new(290, 32), NoticeSize = new(400, 58);
 
     readonly Border island = new();
-    readonly Grid collapsedLayer = new(), expandedLayer;
+    readonly Grid collapsedLayer = new(), liveLayer = new(), noticeLayer, expandedLayer;
     readonly Border pageHost = new() { Margin = new Thickness(18, 6, 18, 16) };
+    readonly Canvas navOverlay = new() { IsHitTestVisible = false, ClipToBounds = false };
+    readonly Grid dropZones;
+    readonly Border shelfZone, wheelZone;
     readonly StackPanel tabBar = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     readonly TextBlock headerClock = UI.Text("", 13, UI.Fg, FontWeights.SemiBold);
     readonly ContentControl headerBattery = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     readonly Border liveArt = new() { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(12, 0, 0, 0) };
     readonly Border[] bars = new Border[4];
     readonly SolidColorBrush barBrush = new(Color.FromRgb(0x5A, 0xC8, 0xFA));
+    readonly TextBlock noticeGlyph = UI.Glyph("", 16, UI.Green);
+    readonly TextBlock noticeTitle = UI.Text("", 13, UI.Fg, FontWeights.SemiBold);
+    readonly TextBlock noticeBody = UI.Text("", 11, UI.Dim);
 
+    readonly List<PanelPage> allPages = new();
     readonly List<PanelPage> pages = new();
-    readonly List<Border> tabButtons = new();
-    readonly ShelfPage shelfPage;
+    readonly Dictionary<PanelPage, Border> tabButtons = new();
     readonly HomePage homePage;
-    readonly ClipboardPage clipboardPage;
+    readonly ShortcutsPage shortcutsPage;
+    readonly KeyNavigator navigator;
     PanelPage? current;
 
-    bool expanded, keyboardOpened, dragging;
+    bool expanded, keyboardOpened, dragging, outgoingDrag, noticeShowing;
+    string? noticePath;
     int outsideTicks;
     IntPtr hwnd, previous;
+    /// Ayarlar'da kısayol kaydedilirken bir sonraki tuş birleşimi buraya gider.
+    Action<(int Vk, int Mods)>? recorder;
 
     readonly DispatcherTimer openTimer = new() { Interval = TimeSpan.FromMilliseconds(130) };
     readonly DispatcherTimer hoverPoll = new() { Interval = TimeSpan.FromMilliseconds(120) };
     readonly DispatcherTimer barTimer = new() { Interval = TimeSpan.FromMilliseconds(170) };
     readonly DispatcherTimer slowTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    readonly DispatcherTimer noticeTimer = new();
     readonly Random random = new();
 
     public IslandWindow()
@@ -76,15 +90,27 @@ sealed class IslandWindow : Window
 
         Media = new MediaService(Dispatcher);
 
-        // Kapalıyken: canlı etkinlik (kapak + ses dalgası).
+        // Kapalıyken: canlı etkinlik (kapak + ses dalgası) ya da bildirim.
         var barRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
         for (int i = 0; i < bars.Length; i++)
         {
             bars[i] = new Border { Width = 3, Height = 4, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(1.5, 0, 1.5, 0), Background = barBrush, VerticalAlignment = VerticalAlignment.Center };
             barRow.Children.Add(bars[i]);
         }
-        collapsedLayer.Children.Add(liveArt);
-        collapsedLayer.Children.Add(barRow);
+        liveLayer.Children.Add(liveArt);
+        liveLayer.Children.Add(barRow);
+
+        var noticeText = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+        noticeText.Children.Add(noticeTitle);
+        noticeText.Children.Add(noticeBody);
+        noticeLayer = UI.Columns(UI.Auto, UI.Star());
+        noticeLayer.Margin = new Thickness(18, 6, 18, 4);
+        noticeLayer.Children.Add(noticeGlyph.At(0, 0));
+        noticeLayer.Children.Add(noticeText.At(0, 1));
+        noticeLayer.Visibility = Visibility.Collapsed;
+
+        collapsedLayer.Children.Add(liveLayer);
+        collapsedLayer.Children.Add(noticeLayer);
 
         // Açıkken: üstte saat, sekmeler, pil; altta sayfa.
         var header = UI.Columns(UI.Px(96), UI.Star(), UI.Px(96));
@@ -93,13 +119,26 @@ sealed class IslandWindow : Window
         header.Children.Add(tabBar.At(0, 1));
         header.Children.Add(headerBattery.At(0, 2));
 
+        // Dosya sürüklenince sayfanın üstünde iki bırakma alanı: raf ve format çarkı.
+        shelfZone = Zone(UI.G.Folder, "Rafa ekle", "Dosyalar burada bekler");
+        wheelZone = Zone("", "Format çarkı", "Dönüştür ya da düzenle");
+        dropZones = UI.Columns(UI.Star(), UI.Px(10), UI.Star());
+        dropZones.Margin = pageHost.Margin;
+        dropZones.Children.Add(shelfZone.At(0, 0));
+        dropZones.Children.Add(wheelZone.At(0, 2));
+        dropZones.Visibility = Visibility.Collapsed;
+        dropZones.IsHitTestVisible = false;
+
         expandedLayer = UI.Rows(UI.Px(42), UI.Star());
         expandedLayer.HorizontalAlignment = HorizontalAlignment.Center;
         expandedLayer.VerticalAlignment = VerticalAlignment.Top;
         expandedLayer.Children.Add(header.At(0));
         expandedLayer.Children.Add(pageHost.At(1));
+        expandedLayer.Children.Add(navOverlay.At(1));
+        expandedLayer.Children.Add(dropZones.At(1));
         expandedLayer.Opacity = 0;
         expandedLayer.IsHitTestVisible = false;
+        navigator = new KeyNavigator(pageHost, navOverlay);
 
         var layers = new Grid();
         layers.Children.Add(collapsedLayer);
@@ -114,41 +153,45 @@ sealed class IslandWindow : Window
         island.Width = IdleSize.Width;
         island.Height = IdleSize.Height;
         island.CornerRadius = new CornerRadius(0, 0, 5, 5);
-
-        var root = new Grid { Margin = new Thickness(0) };
-        root.Children.Add(island);
         /// Gölge adanın kendisinde; açıkken altına yumuşak bir derinlik verir.
         island.Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 0, Opacity = 0.0, Color = Colors.Black };
+
+        var root = new Grid();
+        root.Children.Add(island);
         Content = root;
 
         homePage = new HomePage(this);
-        clipboardPage = new ClipboardPage(this);
-        shelfPage = new ShelfPage(this);
-        pages.AddRange(new PanelPage[]
+        shortcutsPage = new ShortcutsPage(this);
+        allPages.AddRange(new PanelPage[]
         {
             homePage,
             new CalendarPage(this),
-            clipboardPage,
-            shelfPage,
+            new ClipboardPage(this),
+            new ShelfPage(this),
             new DownloadsPage(this),
             new SystemPage(this),
             new NotesPage(this),
             new CalculatorPage(this),
             new SettingsPage(this),
         });
-        foreach (var page in pages)
-        {
-            var p = page;
-            var b = UI.Clickable(UI.Glyph(p.Glyph, 15), () => Select(p), padding: new Thickness(10, 6, 10, 6), tip: p.Name);
-            b.Margin = new Thickness(2, 0, 2, 0);
-            tabButtons.Add(b);
-            tabBar.Children.Add(b);
-        }
-        Select(pages[Math.Clamp(Settings.Current.LastTab, 0, pages.Count - 1)], remember: false);
+        RebuildTabs();
+        var last = pages.FirstOrDefault(p => p.Id == Settings.Current.LastPage) ?? pages[0];
+        Select(last, remember: false);
         ApplySize();
 
-        island.MouseEnter += (_, _) => { if (!expanded) openTimer.Start(); };
+        Wheel = new FormatWheel(this);
+
+        island.MouseEnter += (_, _) => { if (!expanded && !noticeShowing) openTimer.Start(); };
         island.MouseLeave += (_, _) => openTimer.Stop();
+        island.MouseMove += (_, _) => { if (expanded && navigator.HasSelection && !keyboardOpened) navigator.Reset(); };
+        island.MouseLeftButtonUp += (_, e) =>
+        {
+            /// Kapalı adadaki bildirime tıklamak sonucu Explorer'da gösterir.
+            if (expanded || !noticeShowing) return;
+            if (noticePath != null) Reveal(noticePath);
+            HideNotice();
+            e.Handled = true;
+        };
         openTimer.Tick += (_, _) =>
         {
             openTimer.Stop();
@@ -158,14 +201,19 @@ sealed class IslandWindow : Window
         barTimer.Tick += (_, _) => DanceBars();
         slowTimer.Tick += (_, _) => SlowTick();
         slowTimer.Start();
+        noticeTimer.Tick += (_, _) => HideNotice();
 
         island.DragEnter += OnDragEnter;
         island.DragOver += OnDragOver;
-        island.DragLeave += (_, _) => dragging = false;
+        island.DragLeave += (_, _) => { dragging = false; HighlightZone(null); };
         island.Drop += OnDrop;
 
         PreviewKeyDown += OnKey;
-        Deactivated += (_, _) => { if (expanded && keyboardOpened) Collapse(); };
+        Deactivated += (_, _) =>
+        {
+            if (recorder != null) StopRecording();
+            if (expanded && keyboardOpened) Collapse();
+        };
 
         Media.Changed += OnMediaChanged;
         Battery.Changed += UpdateHeader;
@@ -177,10 +225,38 @@ sealed class IslandWindow : Window
         OnMediaChanged();
     }
 
+    static Border Zone(string glyph, string title, string sub)
+    {
+        var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        s.Children.Add(UI.Glyph(glyph, 26));
+        var t = UI.Text(title, 14, UI.Fg, FontWeights.SemiBold);
+        t.HorizontalAlignment = HorizontalAlignment.Center;
+        t.Margin = new Thickness(0, 8, 0, 2);
+        s.Children.Add(t);
+        var st = UI.Text(sub, 11, UI.Dim);
+        st.HorizontalAlignment = HorizontalAlignment.Center;
+        s.Children.Add(st);
+        return new Border
+        {
+            Background = UI.Brush(0xF0141414),
+            BorderBrush = UI.Faint,
+            BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(16),
+            Child = s,
+        };
+    }
+
     void Position()
     {
         Left = (SystemParameters.PrimaryScreenWidth - WindowWidth) / 2;
         Top = 0;
+    }
+
+    /// Fiziksel ekran pikselini WPF birimine çevirir (çark imlecin altında açılsın).
+    public Point ToDip(int x, int y)
+    {
+        var source = PresentationSource.FromVisual(this);
+        return source?.CompositionTarget.TransformFromDevice.Transform(new Point(x, y)) ?? new Point(x, y);
     }
 
     // MARK: - Win32 bağlantıları
@@ -192,20 +268,16 @@ sealed class IslandWindow : Window
         var ex = (long)Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE);
         Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_TOOLWINDOW));
         HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
-
-        const uint mods = Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT;
-        if (!Native.RegisterHotKey(hwnd, HotkeyToggle, mods, 'N'))
-            Program.Log(new Exception("Ctrl+Alt+N kısayolu başka bir uygulamada kayıtlı."));
-        if (!Native.RegisterHotKey(hwnd, HotkeyClipboard, mods, 'P'))
-            Program.Log(new Exception("Ctrl+Alt+P kısayolu başka bir uygulamada kayıtlı."));
+        Hotkeys = new HotkeyManager(hwnd);
+        Hotkeys.Register();
         Native.AddClipboardFormatListener(hwnd);
     }
 
     public void Shutdown()
     {
+        Wheel.Shutdown();
         if (hwnd == IntPtr.Zero) return;
-        Native.UnregisterHotKey(hwnd, HotkeyToggle);
-        Native.UnregisterHotKey(hwnd, HotkeyClipboard);
+        Hotkeys?.Unregister();
         Native.RemoveClipboardFormatListener(hwnd);
     }
 
@@ -214,8 +286,7 @@ sealed class IslandWindow : Window
         switch (msg)
         {
             case Native.WM_HOTKEY:
-                if (wParam.ToInt32() == HotkeyClipboard) OpenFromKeyboard(clipboardPage);
-                else ToggleFromKeyboard();
+                if (HotkeyManager.FromId(wParam.ToInt32()) is AppShortcut s) RunShortcut(s);
                 handled = true;
                 break;
             case Native.WM_CLIPBOARDUPDATE:
@@ -225,6 +296,45 @@ sealed class IslandWindow : Window
         }
         return IntPtr.Zero;
     }
+
+    void RunShortcut(AppShortcut s)
+    {
+        switch (s)
+        {
+            case AppShortcut.Toggle: ToggleFromKeyboard(); return;
+            case AppShortcut.FormatWheel: Wheel.OpenFromHotkey(); return;
+        }
+        if (s.PageId() is not string id) return;
+        /// Açık sekmenin kısayolu adayı kapatır; başka sekmeninki ona geçer.
+        if (expanded && current?.Id == id) { Collapse(); return; }
+        var page = id == "shortcuts" ? shortcutsPage : allPages.FirstOrDefault(p => p.Id == id);
+        if (page == null) return;
+        if (!IsPageVisible(id) && page != shortcutsPage)
+        {
+            Notify($"{page.Name} sekmesi gizli", "Ayarlar › Sekmeler'den açabilirsin", error: true);
+            return;
+        }
+        OpenFromKeyboard(page);
+    }
+
+    // MARK: - Kısayol kaydetme
+
+    /// Ayarlar'daki kısayol kutusu: Windows kayıtlı birleşimleri pencereye ulaştırmadığından kayıt süresince hepsi bırakılır.
+    public void RecordShortcut(Action<(int Vk, int Mods)> onCombo)
+    {
+        Hotkeys?.Unregister();
+        recorder = onCombo;
+        Activate();
+        Focus();
+    }
+
+    public void StopRecording()
+    {
+        recorder = null;
+        Hotkeys?.Register();
+    }
+
+    public bool IsRecording => recorder != null;
 
     // MARK: - Açma / kapama
 
@@ -244,6 +354,12 @@ sealed class IslandWindow : Window
         Focus();
     }
 
+    public void ShowPage(string id)
+    {
+        var page = allPages.FirstOrDefault(p => p.Id == id);
+        if (page != null) Select(page);
+    }
+
     void RememberForeground()
     {
         var fg = Native.GetForegroundWindow();
@@ -256,6 +372,7 @@ sealed class IslandWindow : Window
         if (expanded) return;
         expanded = true;
         outsideTicks = 0;
+        HideNotice(animate: false);
         var size = PanelSize.Named(Settings.Current.Size);
         island.CornerRadius = new CornerRadius(0, 0, 28, 28);
         AnimateIsland(size.Width, size.Height, true);
@@ -264,6 +381,7 @@ sealed class IslandWindow : Window
         island.Effect.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(0.55, TimeSpan.FromMilliseconds(250)));
         expandedLayer.IsHitTestVisible = true;
         barTimer.Stop();
+        navigator.Reset();
         UpdateHeader();
         UpdateTint();
         current?.Show();
@@ -273,10 +391,13 @@ sealed class IslandWindow : Window
     public void Collapse()
     {
         if (!expanded) return;
+        if (recorder != null) StopRecording();
         expanded = false;
         keyboardOpened = false;
         hoverPoll.Stop();
         current?.Hide();
+        navigator.Reset();
+        dropZones.Visibility = Visibility.Collapsed;
         expandedLayer.IsHitTestVisible = false;
         Fade(expandedLayer, 0, 100, 0);
         Fade(collapsedLayer, 1, 200, 140);
@@ -293,12 +414,14 @@ sealed class IslandWindow : Window
 
     void ShowCollapsedState()
     {
-        bool live = Settings.Current.ShowLiveActivity && Media.HasMedia && Media.IsPlaying;
-        var s = live ? LiveSize : IdleSize;
-        island.CornerRadius = new CornerRadius(0, 0, live ? 15 : 5, live ? 15 : 5);
-        AnimateIsland(s.Width, s.Height, false);
-        liveArt.Visibility = bars[0].Visibility = live ? Visibility.Visible : Visibility.Hidden;
-        foreach (var b in bars) b.Visibility = liveArt.Visibility;
+        bool live = !noticeShowing && Settings.Current.ShowLiveActivity && Media.HasMedia && Media.IsPlaying;
+        var s = noticeShowing ? NoticeSize : live ? LiveSize : IdleSize;
+        double r = noticeShowing ? 22 : live ? 15 : 5;
+        island.CornerRadius = new CornerRadius(0, 0, r, r);
+        AnimateIsland(s.Width, s.Height, noticeShowing);
+        liveLayer.Visibility = live ? Visibility.Visible : Visibility.Hidden;
+        noticeLayer.Visibility = noticeShowing ? Visibility.Visible : Visibility.Collapsed;
+        island.Cursor = noticeShowing && noticePath != null ? Cursors.Hand : null;
         if (live) barTimer.Start(); else barTimer.Stop();
     }
 
@@ -340,7 +463,7 @@ sealed class IslandWindow : Window
     /// Fareyle açıldıysa imleç adadan çıkınca kapanır; klavyeyle açıldıysa Esc'e ya da başka yere tıklanana dek açık kalır.
     void PollHover()
     {
-        if (!expanded || keyboardOpened || dragging) { outsideTicks = 0; return; }
+        if (!expanded || keyboardOpened || dragging || outgoingDrag) { outsideTicks = 0; return; }
         if (CursorOverIsland(14)) outsideTicks = 0;
         else if (++outsideTicks >= 3) Collapse();
     }
@@ -353,20 +476,92 @@ sealed class IslandWindow : Window
             island.Visibility = Settings.Current.HideInFullscreen && Native.ForegroundIsFullscreen(hwnd) ? Visibility.Hidden : Visibility.Visible;
     }
 
+    // MARK: - Bildirim
+
+    /// Kapalı adada kısa bir bildirim (dönüştürme sonucu, hata). Tıklanınca `reveal` dosyası Explorer'da gösterilir.
+    public void Notify(string title, string body, string? reveal = null, double seconds = 4, bool error = false)
+    {
+        noticeTitle.Text = title;
+        noticeBody.Text = body;
+        noticePath = reveal;
+        noticeGlyph.Text = error ? "" : reveal != null ? "" : "";
+        noticeGlyph.Foreground = error ? UI.Red : reveal != null ? UI.Green : UI.Accent;
+        bool wasShowing = noticeShowing;
+        noticeShowing = true;
+        noticeTimer.Stop();
+        noticeTimer.Interval = TimeSpan.FromSeconds(seconds);
+        noticeTimer.Start();
+        if (expanded) return;
+        island.Visibility = Visibility.Visible;
+        if (!wasShowing) ShowCollapsedState();
+    }
+
+    void HideNotice(bool animate = true)
+    {
+        noticeTimer.Stop();
+        if (!noticeShowing) return;
+        noticeShowing = false;
+        noticePath = null;
+        if (!expanded && animate) ShowCollapsedState();
+        noticeLayer.Visibility = Visibility.Collapsed;
+    }
+
+    static void Reveal(string path)
+    {
+        try { Process.Start("explorer.exe", $"/select,\"{path}\""); }
+        catch (Exception ex) { Program.Log(ex); }
+    }
+
     // MARK: - Sekmeler
+
+    public bool IsPageVisible(string id) => pages.Any(p => p.Id == id);
+
+    /// Ayarlar'daki sıra ve gizlenenlere göre sekme çubuğunu yeniden kurar. Ayarlar sekmesi gizlenemez.
+    public void RebuildTabs()
+    {
+        var order = Settings.Current.TabOrder;
+        var ordered = allPages.OrderBy(p => order.IndexOf(p.Id) is var i && i >= 0 ? i : 100 + allPages.IndexOf(p)).ToList();
+        pages.Clear();
+        pages.AddRange(ordered.Where(p => p.Id == "settings" || !Settings.Current.HiddenTabs.Contains(p.Id)));
+        tabBar.Children.Clear();
+        tabButtons.Clear();
+        foreach (var page in pages)
+        {
+            var p = page;
+            var b = UI.Clickable(UI.Glyph(p.Glyph, 15), () => Select(p), padding: new Thickness(10, 6, 10, 6), tip: p.Name);
+            b.Margin = new Thickness(2, 0, 2, 0);
+            tabButtons[p] = b;
+            tabBar.Children.Add(b);
+        }
+        if (current != null && current != shortcutsPage && !pages.Contains(current)) Select(pages[0]);
+        else PaintTabs();
+    }
+
+    /// Sayfaların tam listesi (Ayarlar › Sekmeler için), Ayarlar'daki sıraya göre.
+    public IReadOnlyList<PanelPage> OrderedPages()
+    {
+        var order = Settings.Current.TabOrder;
+        return allPages.OrderBy(p => order.IndexOf(p.Id) is var i && i >= 0 ? i : 100 + allPages.IndexOf(p)).ToList();
+    }
+
+    void PaintTabs()
+    {
+        foreach (var (page, b) in tabButtons)
+        {
+            bool on = page == current;
+            b.Tag = on ? UI.Selected : null;
+            b.Background = on ? UI.Selected : Brushes.Transparent;
+        }
+    }
 
     void Select(PanelPage page, bool remember = true)
     {
         if (current == page) return;
         if (expanded) current?.Hide();
         current = page;
+        navigator.Reset();
         pageHost.Child = page.View;
-        for (int i = 0; i < pages.Count; i++)
-        {
-            bool on = pages[i] == page;
-            tabButtons[i].Tag = on ? UI.Selected : null;
-            tabButtons[i].Background = on ? UI.Selected : Brushes.Transparent;
-        }
+        PaintTabs();
         if (expanded)
         {
             page.Show();
@@ -374,30 +569,91 @@ sealed class IslandWindow : Window
             page.View.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)));
         }
         UpdateTint();
-        if (remember)
+        if (remember && page != shortcutsPage)
         {
-            Settings.Current.LastTab = pages.IndexOf(page);
+            Settings.Current.LastPage = page.Id;
             Settings.Current.Save();
         }
     }
 
+    void SelectRelative(int delta)
+    {
+        int index = current == null ? -1 : pages.IndexOf(current);
+        if (index < 0) index = delta > 0 ? -1 : 0;
+        Select(pages[((index + delta) % pages.Count + pages.Count) % pages.Count]);
+    }
+
     void OnKey(object sender, KeyEventArgs e)
     {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (recorder != null)
+        {
+            e.Handled = true;
+            if (key == Key.Escape) { var cancel = recorder; StopRecording(); cancel((0, 0)); return; }
+            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
+            int mods = 0;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) mods |= (int)Native.MOD_CONTROL;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) mods |= (int)Native.MOD_ALT;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) mods |= 0x4;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Windows)) mods |= 0x8;
+            /// Değiştiricisiz tuş genel kısayol olamaz; yazarken her yerde tetiklenirdi.
+            if ((mods & ~0x4) == 0) return;
+            var callback = recorder;
+            StopRecording();
+            callback((KeyInterop.VirtualKeyFromKey(key), mods));
+            return;
+        }
+
         if (!expanded) return;
         bool inText = Keyboard.FocusedElement is TextBox;
-        if (e.Key == Key.Escape)
+        if (key == Key.Escape)
         {
             if (inText) { Keyboard.ClearFocus(); Focus(); }
+            else if (navigator.HasSelection) navigator.Reset();
             else Collapse();
             e.Handled = true;
             return;
         }
         if (inText) return;
-        int index = current == null ? 0 : pages.IndexOf(current);
-        if (e.Key == Key.Right || e.Key == Key.Tab) { Select(pages[(index + 1) % pages.Count]); e.Handled = true; }
-        else if (e.Key == Key.Left) { Select(pages[(index + pages.Count - 1) % pages.Count]); e.Handled = true; }
-        else if (e.Key >= Key.D1 && e.Key <= Key.D9 && e.Key - Key.D1 < pages.Count) { Select(pages[e.Key - Key.D1]); e.Handled = true; }
-        else if (e.Key == Key.Space && current == homePage) { Media.PlayPause(); e.Handled = true; }
+        switch (key)
+        {
+            case Key.Down or Key.Up:
+                navigator.Move(key);
+                e.Handled = true;
+                return;
+            case Key.Left or Key.Right:
+                if (!navigator.HasSelection || !navigator.Move(key))
+                {
+                    /// Satırın ucunda (ya da seçim yokken) sekme değişir.
+                    bool had = navigator.HasSelection;
+                    SelectRelative(key == Key.Right ? 1 : -1);
+                    if (had) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => navigator.Move(Key.Down)));
+                }
+                e.Handled = true;
+                return;
+            case Key.Tab:
+                SelectRelative(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+                e.Handled = true;
+                return;
+            case Key.Enter:
+                e.Handled = navigator.Activate();
+                return;
+            case Key.Delete or Key.Back:
+                e.Handled = navigator.Delete();
+                return;
+            case Key.Space when !navigator.HasSelection && current == homePage:
+                Media.PlayPause();
+                e.Handled = true;
+                return;
+            case Key.Space:
+                e.Handled = navigator.Activate();
+                return;
+        }
+        if (key >= Key.D1 && key <= Key.D9 && key - Key.D1 < pages.Count && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            Select(pages[key - Key.D1]);
+            e.Handled = true;
+        }
     }
 
     // MARK: - Medya
@@ -455,7 +711,7 @@ sealed class IslandWindow : Window
 
     public void DragOut(DependencyObject source, string[] paths)
     {
-        dragging = true;
+        outgoingDrag = true;
         try
         {
             var data = new DataObject(DataFormats.FileDrop, paths);
@@ -464,37 +720,69 @@ sealed class IslandWindow : Window
         catch (Exception ex) { Program.Log(ex); }
         finally
         {
-            dragging = false;
+            outgoingDrag = false;
             Shelf.Prune();
         }
     }
 
+    /// Adanın kendi kartlarından çıkan sürükleme bırakma alanlarını açmaz.
+    bool AcceptsDrop(DragEventArgs e) => !outgoingDrag && e.Data.GetDataPresent(DataFormats.FileDrop);
+
     void OnDragEnter(object sender, DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
+        if (!AcceptsDrop(e)) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
         dragging = true;
         if (!expanded) { RememberForeground(); Expand(false); }
-        Select(shelfPage);
-        e.Effects = DragDropEffects.Copy;
-        e.Handled = true;
+        dropZones.Visibility = Visibility.Visible;
+        OnDragOver(sender, e);
     }
 
     void OnDragOver(object sender, DragEventArgs e)
     {
-        bool files = e.Data.GetDataPresent(DataFormats.FileDrop);
-        if (files) dragging = true;
-        e.Effects = files ? DragDropEffects.Copy : DragDropEffects.None;
+        if (!AcceptsDrop(e)) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
+        dragging = true;
+        dropZones.Visibility = Visibility.Visible;
+        HighlightZone(ZoneAt(e));
+        var allowed = e.AllowedEffects;
+        e.Effects = allowed.HasFlag(DragDropEffects.Copy) ? DragDropEffects.Copy : allowed & (DragDropEffects.Link | DragDropEffects.Move);
         e.Handled = true;
+    }
+
+    Border? ZoneAt(DragEventArgs e)
+    {
+        var p = e.GetPosition(dropZones);
+        if (p.Y < -50) return null;
+        return p.X < dropZones.ActualWidth / 2 ? shelfZone : wheelZone;
+    }
+
+    void HighlightZone(Border? zone)
+    {
+        foreach (var z in new[] { shelfZone, wheelZone })
+        {
+            bool on = z == zone;
+            z.BorderBrush = on ? UI.Fg : UI.Faint;
+            z.Background = on ? UI.Brush(0xF0262626) : UI.Brush(0xF0141414);
+        }
+        if (zone == null && !dragging) dropZones.Visibility = Visibility.Collapsed;
     }
 
     void OnDrop(object sender, DragEventArgs e)
     {
         dragging = false;
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+        e.Handled = true;
+        var zone = ZoneAt(e);
+        dropZones.Visibility = Visibility.Collapsed;
+        HighlightZone(null);
+        if (!AcceptsDrop(e) || e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
+        if (zone == wheelZone)
+        {
+            /// OLE bırakma işlemi bitmeden pencere açılmasın.
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => Wheel.Open(files, dragging: false)));
+        }
+        else
         {
             Shelf.Add(files);
-            Select(shelfPage);
+            ShowPage("shelf");
         }
-        e.Handled = true;
     }
 }

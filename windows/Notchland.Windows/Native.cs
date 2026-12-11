@@ -60,6 +60,9 @@ static class Native
     [DllImport("user32.dll")]
     public static extern bool DestroyIcon(IntPtr icon);
 
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vk);
+
     [DllImport("kernel32.dll")]
     public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 

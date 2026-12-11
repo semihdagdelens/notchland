@@ -12,6 +12,8 @@ abstract class PanelPage
 {
     protected readonly IslandWindow W;
     protected PanelPage(IslandWindow w) => W = w;
+    /// Ayarlarda sıra ve gizleme için kalıcı kimlik.
+    public abstract string Id { get; }
     public abstract string Name { get; }
     public abstract string Glyph { get; }
     public abstract FrameworkElement View { get; }
@@ -34,6 +36,7 @@ sealed class HomePage : PanelPage
     readonly FrameworkElement player, idle;
     readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
+    public override string Id => "home";
     public override string Name => "Ana sayfa";
     public override string Glyph => UI.G.Home;
     public override FrameworkElement View => root;

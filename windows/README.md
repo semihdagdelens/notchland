@@ -20,18 +20,33 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 - **İndirilenler**: son indirilen dosyalar; çift tıkla aç, sürükleyip bırak.
 - **Sistem**: işlemci, bellek, ağ ve disk, küçük grafiklerle.
 - **Notlar**: hızlı notlar (Enter ekler, çift tık düzenler).
-- **Ayarlar**: müzik çalarken kapağı gösterme, tam ekranda gizleme, Windows açılınca başlatma, panel boyutu ve hava durumu şehri.
+- **Ayarlar**: müzik çalarken kapağı gösterme, tam ekranda gizleme, Windows açılınca başlatma, panel boyutu, hava durumu şehri; sekmelerin sırası ve gizlenmesi; her kısayolu değiştirme ya da kapatma; format çarkı ayarları.
 - **Hesap makinesi**: yazdıkça sonuç; `^`, `%`, `√`, `π`, parantez; ondalık için virgül de olur. Geçmişi tutar.
 
+**Format çarkı**
+- Explorer'dan bir dosyayı **Alt basılıyken** sürükle: çark imlecin altında açılır, dosyayı bir dilime bırak. **Ctrl+Alt+F** Explorer'daki seçimi (yoksa panodaki dosyayı, görseli ya da video bağlantısını) açar. Adaya sürüklenen dosya için de "Format çarkı" alanı çıkar.
+- Görsel (PNG, JPEG, TIFF, GIF, BMP, ICO, ICNS, PDF), video (MP4, M4V, WMV), ses (MP3, M4A, WAV, FLAC, WMA), belge (PDF, DOCX, ODT, RTF, TXT, HTML), PDF'ten görsel ve metin, tablo (CSV, TSV, JSON) dönüştürür.
+- Tab ya da kaydırma çarkı arka yüze çevirir: kırp, döndür, yarı boyut, siyah beyaz, meta veri sil, görselleri tek PDF yap, PDF birleştir/böl/küçült, ZIP.
+- OCR dilimi görseldeki ya da taranmış PDF'teki yazıyı Windows'un kendi OCR'ıyla cihazda okur, TXT yazar ve panoya kopyalar.
+- `winget install Gyan.FFmpeg` kuruluysa WebP, AVIF, WebM, MKV, MOV, AIFF ve videodan GIF de eklenir. `winget install yt-dlp.yt-dlp` kuruluysa YouTube vb. bağlantı kopyalayıp Ctrl+Alt+F'ye basınca MP4 / MP3 indirir.
+- Özgün dosyaya dokunmaz; sonuç yanına yazılır. Dönüştürülenler İndirilenler sekmesinde ayrıca listelenir.
+
 ## Kısayollar
+
+Hepsi Ayarlar › Kısayollar'dan değiştirilebilir ya da kapatılabilir. **Ctrl+Alt+K** tablolarını gösterir.
 
 | Kısayol | Ne yapar |
 |---|---|
 | Ctrl+Alt+N | Adayı aç / kapat |
-| Ctrl+Alt+P | Doğrudan Pano sekmesini aç |
+| Ctrl+Alt+A / C / P / R / L / I / O / H / S | Ana sayfa, Takvim, Pano, Raf, İndirilenler, Sistem, Notlar, Hesap makinesi, Ayarlar |
+| Ctrl+Alt+F | Format çarkı |
 | ← → ya da 1–9 | Sekmeler arasında geç (ada açıkken) |
+| ↓ ↑ | Sayfa içinde satır satır gez; ← → satır içinde, satırın ucunda sekme değişir |
+| Enter / Delete | Seçileni aç ya da çalıştır / sil |
 | Boşluk | Ana sayfada oynat / duraklat |
-| Esc | Kapat |
+| Esc | Seçimi bırak, sonra kapat |
+
+Takvim'in kısayolu Mac'teki gibi T değil C: Türkçe klavyede Ctrl+Alt+T (AltGr+T) ₺ yazar.
 
 Bildirim alanındaki Notchland simgesinin sağ tık menüsünden panel boyutu (Küçük / Orta / Büyük), Windows açılınca başlatma ve çıkış ayarlanır.
 
@@ -42,7 +57,10 @@ Bildirim alanındaki Notchland simgesinin sağ tık menüsünden panel boyutu (K
 
 ## Mac sürümünde olup burada olmayanlar
 
-Windows'ta karşılığı olmayan ya da çok farklı çalışan özellikler: takvim etkinlikleri ve Hatırlatıcılar, senkron şarkı sözleri, dikte, Koci, bildirim yansıtma, kulaklık pili, AI ajanları, format çarkı, Wrapped ve ses/parlaklık HUD'u (Windows kendi göstergesini gösteriyor).
+Format çarkında: HEIC ve eski DOC yazma yok; belge dönüşümünde (RTF dışında) yalnızca metin ve paragraflar taşınır, yazı biçimi taşınmaz. PDF küçültme yalnızca akışları sıkıştırır.
+
+
+Windows'ta karşılığı olmayan ya da çok farklı çalışan özellikler: takvim etkinlikleri ve Hatırlatıcılar, senkron şarkı sözleri, dikte, Koci, bildirim yansıtma, kulaklık pili, AI ajanları, Wrapped ve ses/parlaklık HUD'u (Windows kendi göstergesini gösteriyor).
 
 ## Derleme
 

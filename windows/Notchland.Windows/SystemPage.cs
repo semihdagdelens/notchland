@@ -14,6 +14,7 @@ sealed class SystemPage : PanelPage
     readonly UniformGrid root = new() { Rows = 1, Columns = 4 };
     readonly Tile cpu, mem, net, disk;
 
+    public override string Id => "stats";
     public override string Name => "Sistem";
     public override string Glyph => UI.G.Stats;
     public override FrameworkElement View => root;

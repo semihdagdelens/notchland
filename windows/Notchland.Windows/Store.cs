@@ -57,12 +57,27 @@ public sealed class Settings
 {
     public string Size { get; set; } = "Orta";
     public string City { get; set; } = "İstanbul";
-    public int LastTab { get; set; }
+    public string LastPage { get; set; } = "home";
     public bool Welcomed { get; set; }
     /// Müzik çalarken kapalı adada kapak ve ses dalgası. Kapatılırsa ada ince çizgi olarak kalır,
     /// tarayıcı sekmelerinin üstünü örtmez.
     public bool ShowLiveActivity { get; set; } = true;
     public bool HideInFullscreen { get; set; } = true;
+
+    // Format çarkı
+    public double ImageQuality { get; set; } = 0.85;
+    /// En uzun kenar sınırı; 0 özgün boyut.
+    public int ImageMaxSide { get; set; }
+    /// Explorer'dan bir dosyayı Alt basılıyken sürükleyince çark açılır.
+    public bool AltDragWheel { get; set; } = true;
+
+    // Sekmeler: sıra ve gizlenenler (kimlikleriyle).
+    public List<string> TabOrder { get; set; } = new();
+    public List<string> HiddenTabs { get; set; } = new();
+
+    // Kısayollar: değiştirilenler [sanal tuş, Win32 MOD_*] ve kapatılanlar.
+    public Dictionary<string, int[]> CustomShortcuts { get; set; } = new();
+    public List<string> DisabledShortcuts { get; set; } = new();
 
     public static Settings Current { get; } = Store.Load("ayarlar.json", new Settings());
 

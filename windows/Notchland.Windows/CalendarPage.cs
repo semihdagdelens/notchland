@@ -22,6 +22,7 @@ sealed class CalendarPage : PanelPage
     readonly StackPanel days = new() { Orientation = Orientation.Horizontal };
     DateTime shownDay;
 
+    public override string Id => "calendar";
     public override string Name => "Takvim";
     public override string Glyph => UI.G.Calendar;
     public override FrameworkElement View => root;

@@ -15,6 +15,7 @@ sealed class ClipboardPage : PanelPage
     readonly FrameworkElement empty;
     readonly ScrollViewer scroll;
 
+    public override string Id => "clipboard";
     public override string Name => "Pano";
     public override string Glyph => UI.G.Paste;
     public override FrameworkElement View => root;
@@ -118,6 +119,7 @@ sealed class ClipboardPage : PanelPage
         grid.Children.Add(body.At(2));
 
         var card = UI.Clickable(grid, () => W.Paste(item), UI.Card, 12, new Thickness(10, 6, 6, 10), "Tıkla: yapıştır");
+        KeyNav.Stop(card, () => W.Paste(item), () => W.Clips.Remove(item));
         card.Width = 170;
         card.Margin = new Thickness(0, 0, 8, 0);
         card.ClipToBounds = true;

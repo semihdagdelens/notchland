@@ -73,7 +73,7 @@ static class FileCards
             w.DragOut(card, new[] { path });
         };
         card.PreviewMouseLeftButtonUp += (_, _) => down = null;
-        return card;
+        return KeyNav.Stop(card, () => UI.Open(path), onRemove);
     }
 
     /// Sürüklemeyi başlatan tutamak (ör. "Hepsini sürükle").
@@ -123,6 +123,7 @@ sealed class ShelfPage : PanelPage
     readonly TextBlock count = UI.Text("", 12, UI.Dim);
     readonly FrameworkElement empty, actions;
 
+    public override string Id => "shelf";
     public override string Name => "Raf";
     public override string Glyph => UI.G.Folder;
     public override FrameworkElement View => root;
@@ -183,11 +184,15 @@ sealed class DownloadsPage : PanelPage
 
     readonly Grid root;
     readonly StackPanel list = new() { Orientation = Orientation.Horizontal };
-    readonly FrameworkElement empty;
+    readonly StackPanel modes = new() { Orientation = Orientation.Horizontal };
+    readonly ContentControl empty = new();
     readonly string folder = Native.DownloadsFolder();
+    /// Çarkla üretilen dosyalar ayrı listede: "Dönüştürülenler".
+    bool showsConversions;
     readonly DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(600) };
     FileSystemWatcher? watcher;
 
+    public override string Id => "downloads";
     public override string Name => "İndirilenler";
     public override string Glyph => UI.G.Download;
     public override FrameworkElement View => root;
@@ -195,10 +200,9 @@ sealed class DownloadsPage : PanelPage
     public DownloadsPage(IslandWindow w) : base(w)
     {
         var header = UI.Columns(UI.Star(), UI.Auto);
-        header.Children.Add(UI.Text("Son indirilenler", 12, UI.Dim).At(0, 0));
+        header.Children.Add(modes.At(0, 0));
         header.Children.Add(UI.Pill("Klasörü aç", () => UI.Open(folder), UI.G.OpenFolder).At(0, 1));
 
-        empty = FileCards.Empty(UI.G.Download, "İndirilenler klasörü boş");
         var body = new Grid();
         body.Children.Add(UI.HScroll(list));
         body.Children.Add(empty);
@@ -208,6 +212,21 @@ sealed class DownloadsPage : PanelPage
         root.Children.Add(body.At(2));
 
         debounce.Tick += (_, _) => { debounce.Stop(); if (IsShown) Build(); };
+        W.History.Changed += () => { if (IsShown) Build(); };
+    }
+
+    void BuildModes()
+    {
+        modes.Children.Clear();
+        foreach (var (title, conv) in new[] { ("İndirilenler", false), ("Dönüştürülenler", true) })
+        {
+            bool on = showsConversions == conv;
+            var b = UI.Clickable(UI.Text(title, 12, on ? UI.Black : UI.Dim, on ? FontWeights.SemiBold : FontWeights.Normal),
+                () => { showsConversions = conv; Build(); }, on ? UI.Fg : UI.Card, 10, new Thickness(10, 4, 10, 4));
+            if (on) b.Tag = UI.Fg;
+            b.Margin = new Thickness(0, 0, 6, 0);
+            modes.Children.Add(b);
+        }
     }
 
     protected override void OnShown()
@@ -225,7 +244,17 @@ sealed class DownloadsPage : PanelPage
 
     void Build()
     {
+        BuildModes();
         list.Children.Clear();
+        if (showsConversions)
+        {
+            var items = W.History.Items.ToList();
+            empty.Content = FileCards.Empty("\uE7AD", "Henüz dönüştürülen yok", "Ctrl+Alt+F ya da Alt ile sürükle: format çarkı");
+            empty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var e in items) list.Children.Add(FileCards.Make(e.Path, W, null));
+            return;
+        }
+        empty.Content = FileCards.Empty(UI.G.Download, "İndirilenler klasörü boş");
         List<FileInfo> files;
         try
         {

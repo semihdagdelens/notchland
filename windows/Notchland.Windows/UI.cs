@@ -89,7 +89,7 @@ static class UI
         b.MouseEnter += (_, _) => b.Background = Hover;
         b.MouseLeave += (_, _) => b.Background = (Brush?)b.Tag ?? rest;
         b.MouseLeftButtonUp += (_, e) => { e.Handled = true; onClick(); };
-        return b;
+        return KeyNav.Stop(b, onClick);
     }
 
     public static Border IconButton(string glyph, Action onClick, double size = 14, string? tip = null, Brush? fg = null) =>
@@ -170,6 +170,8 @@ static class UI
         var frame = new Border { Background = Card, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 6, 10, 6), Child = grid };
         var outer = new Grid();
         outer.Children.Add(frame);
+        /// Klavyeyle gezinirken Enter kutuya yazmaya geçer, Esc geri çıkar.
+        KeyNav.Stop(outer, () => { Window.GetWindow(box)?.Activate(); box.Focus(); });
         return (outer, box);
     }
 

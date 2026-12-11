@@ -28,4 +28,9 @@
     <EmbeddedResource Include="app.ico" LogicalName="Notchland.app.ico" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="PDFsharp" Version="6.5.0" />
+  </ItemGroup>
+
 </Project>

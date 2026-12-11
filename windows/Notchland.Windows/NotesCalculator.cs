@@ -14,6 +14,7 @@ sealed class NotesPage : PanelPage
     readonly TextBox input;
     readonly WrapPanel list = new();
 
+    public override string Id => "notes";
     public override string Name => "Notlar";
     public override string Glyph => UI.G.Note;
     public override FrameworkElement View => root;
@@ -72,15 +73,16 @@ sealed class NotesPage : PanelPage
             card.ToolTip = "Çift tıkla: düzenle";
             card.MouseEnter += (_, _) => remove.Visibility = Visibility.Visible;
             card.MouseLeave += (_, _) => remove.Visibility = Visibility.Hidden;
-            card.MouseLeftButtonDown += (_, e) =>
+            void Edit()
             {
-                if (e.ClickCount != 2) return;
                 input.Text = note.Text;
                 W.Notes.Remove(note);
                 W.Activate();
                 input.Focus();
                 input.CaretIndex = input.Text.Length;
-            };
+            }
+            card.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) Edit(); };
+            KeyNav.Stop(card, Edit, () => W.Notes.Remove(note));
             list.Children.Add(card);
         }
     }
@@ -97,6 +99,7 @@ sealed class CalculatorPage : PanelPage
     readonly StackPanel history = new();
     readonly List<Entry> entries = Store.Load("hesap.json", new List<Entry>());
 
+    public override string Id => "calculator";
     public override string Name => "Hesap makinesi";
     public override string Glyph => UI.G.Calculator;
     public override FrameworkElement View => root;
