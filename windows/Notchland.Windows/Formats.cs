@@ -251,6 +251,8 @@ static class Families
             if (t.NeedsFFmpeg() && !ffmpeg) return false;
             // Videodan GIF de ffmpeg ister (görselden GIF'i Windows yazar).
             if (t == FileFormat.Gif && family == FormatFamily.Video && !ffmpeg) return false;
+            // Bağlantıdan MP3 çıkarmak ffmpeg ister; MP4 onsuz da iner (birleşik tek dosya, genelde daha düşük çözünürlük).
+            if (t == FileFormat.Mp3 && family == FormatFamily.Download && !ffmpeg) return false;
             return true;
         }).ToList();
     }
