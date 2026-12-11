@@ -87,7 +87,7 @@ sealed class IslandWindow : Window
         collapsedLayer.Children.Add(barRow);
 
         // Açıkken: üstte saat, sekmeler, pil; altta sayfa.
-        var header = UI.Columns(UI.Px(120), UI.Star(), UI.Px(120));
+        var header = UI.Columns(UI.Px(96), UI.Star(), UI.Px(96));
         header.Margin = new Thickness(20, 6, 20, 0);
         header.Children.Add(headerClock.At(0, 0));
         header.Children.Add(tabBar.At(0, 1));
@@ -134,6 +134,7 @@ sealed class IslandWindow : Window
             new SystemPage(this),
             new NotesPage(this),
             new CalculatorPage(this),
+            new SettingsPage(this),
         });
         foreach (var page in pages)
         {
@@ -349,7 +350,7 @@ sealed class IslandWindow : Window
         headerClock.Text = DateTime.Now.ToString("HH:mm", PanelPage.Tr);
         /// Tam ekran video ya da oyunda ada görünmesin.
         if (!expanded)
-            island.Visibility = Native.ForegroundIsFullscreen(hwnd) ? Visibility.Hidden : Visibility.Visible;
+            island.Visibility = Settings.Current.HideInFullscreen && Native.ForegroundIsFullscreen(hwnd) ? Visibility.Hidden : Visibility.Visible;
     }
 
     // MARK: - Sekmeler

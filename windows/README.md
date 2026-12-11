@@ -1,6 +1,6 @@
 # Notchland for Windows
 
-Windows'ta çentik olmadığı için Notchland burada ekranın üst ortasında duran siyah bir **ada** olarak çalışır. Kapalıyken ince bir çizgidir, ekrandaki hiçbir şeyi örtmez. Fareyi üzerine getirince ya da **Ctrl+Alt+N**'ye basınca açılır.
+Windows'ta çentik olmadığı için Notchland burada ekranın üst ortasında duran siyah bir **ada** olarak çalışır. Boştayken ince bir çizgidir, müzik çalarken kapak ve ses dalgası gösterir. Fareyi üzerine getirince ya da **Ctrl+Alt+N**'ye basınca açılır.
 
 Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.exe`'yi çalıştırman yeterli. .NET kurmana da gerek yok, exe'nin içinde geliyor.
 
@@ -9,7 +9,7 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 ## Özellikler
 
 **Kapalı adada**
-- İstersen müzik çalarken solda kapak, sağda kapak renginde ses dalgası (varsayılan kapalı; simgenin menüsünden "Müzik çalarken kapağı göster")
+- Müzik çalarken solda kapak, sağda kapak renginde ses dalgası (Ayarlar sekmesinden kapatılabilir; kapatılınca ada ince çizgi olarak kalır)
 - Tam ekran video ya da oyunda ada gizlenir
 
 **Açık adada (sekmeler)**
@@ -20,6 +20,7 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 - **İndirilenler**: son indirilen dosyalar; çift tıkla aç, sürükleyip bırak.
 - **Sistem**: işlemci, bellek, ağ ve disk, küçük grafiklerle.
 - **Notlar**: hızlı notlar (Enter ekler, çift tık düzenler).
+- **Ayarlar**: müzik çalarken kapağı gösterme, tam ekranda gizleme, Windows açılınca başlatma, panel boyutu ve hava durumu şehri.
 - **Hesap makinesi**: yazdıkça sonuç; `^`, `%`, `√`, `π`, parantez; ondalık için virgül de olur. Geçmişi tutar.
 
 ## Kısayollar
@@ -28,7 +29,7 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 |---|---|
 | Ctrl+Alt+N | Adayı aç / kapat |
 | Ctrl+Alt+P | Doğrudan Pano sekmesini aç |
-| ← → ya da 1–8 | Sekmeler arasında geç (ada açıkken) |
+| ← → ya da 1–9 | Sekmeler arasında geç (ada açıkken) |
 | Boşluk | Ana sayfada oynat / duraklat |
 | Esc | Kapat |
 

@@ -49,7 +49,7 @@ static class UI
             Download = "", Stats = "", Note = "", Calculator = "",
             Play = "", Pause = "", Prev = "", Next = "", Close = "",
             Delete = "", Add = "", OpenFolder = "", Link = "", Photo = "",
-            Document = "", Text = "", Music = "", Location = "", Edit = "";
+            Document = "", Text = "", Music = "", Location = "", Edit = "", Settings = "\uE713";
     }
 
     public static TextBlock Text(string text, double size = 13, Brush? fg = null, FontWeight? weight = null) => new()
