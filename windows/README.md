@@ -1,6 +1,6 @@
 # Notchland for Windows
 
-Windows'ta çentik olmadığı için Notchland burada ekranın üst ortasında duran siyah bir **ada** olarak çalışır. Boştayken ince bir çizgidir, müzik çalarken kapak ve ses dalgası gösterir. Fareyi üzerine getirince ya da **Ctrl+Alt+N**'ye basınca açılır.
+Windows'ta çentik olmadığı için Notchland burada ekranın üst ortasında duran siyah bir **ada** olarak çalışır. Kapalıyken ince bir çizgidir, ekrandaki hiçbir şeyi örtmez. Fareyi üzerine getirince ya da **Ctrl+Alt+N**'ye basınca açılır.
 
 Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.exe`'yi çalıştırman yeterli. .NET kurmana da gerek yok, exe'nin içinde geliyor.
 
@@ -9,7 +9,7 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 ## Özellikler
 
 **Kapalı adada**
-- Çalan müzik varsa solda kapak, sağda kapak renginde ses dalgası
+- İstersen müzik çalarken solda kapak, sağda kapak renginde ses dalgası (varsayılan kapalı; simgenin menüsünden "Müzik çalarken kapağı göster")
 - Tam ekran video ya da oyunda ada gizlenir
 
 **Açık adada (sekmeler)**

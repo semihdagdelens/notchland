@@ -31,6 +31,15 @@ sealed class Tray : IDisposable
         }
         menu.Items.Add(size);
 
+        var live = new WF.ToolStripMenuItem("Müzik çalarken kapağı göster") { CheckOnClick = true };
+        live.Click += (_, _) =>
+        {
+            Settings.Current.ShowLiveActivity = live.Checked;
+            Settings.Current.Save();
+            window.RefreshCollapsed();
+        };
+        menu.Items.Add(live);
+
         var startup = new WF.ToolStripMenuItem("Windows açılınca başlat") { CheckOnClick = true };
         startup.Click += (_, _) =>
         {
@@ -46,6 +55,7 @@ sealed class Tray : IDisposable
         {
             foreach (WF.ToolStripMenuItem i in size.DropDownItems) i.Checked = (string)i.Tag! == Settings.Current.Size;
             startup.Checked = Startup.IsEnabled;
+            live.Checked = Settings.Current.ShowLiveActivity;
         };
 
         icon = new WF.NotifyIcon

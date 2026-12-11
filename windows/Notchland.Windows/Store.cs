@@ -59,6 +59,9 @@ public sealed class Settings
     public string City { get; set; } = "İstanbul";
     public int LastTab { get; set; }
     public bool Welcomed { get; set; }
+    /// Müzik çalarken kapalı adada kapak ve ses dalgası. Kapalıyken ada ince çizgi olarak kalır,
+    /// tarayıcı sekmelerinin üstünü örtmez.
+    public bool ShowLiveActivity { get; set; }
 
     public static Settings Current { get; } = Store.Load("ayarlar.json", new Settings());
 

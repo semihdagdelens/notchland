@@ -292,13 +292,19 @@ sealed class IslandWindow : Window
 
     void ShowCollapsedState()
     {
-        bool live = Media.HasMedia && Media.IsPlaying;
+        bool live = Settings.Current.ShowLiveActivity && Media.HasMedia && Media.IsPlaying;
         var s = live ? LiveSize : IdleSize;
         island.CornerRadius = new CornerRadius(0, 0, live ? 15 : 5, live ? 15 : 5);
         AnimateIsland(s.Width, s.Height, false);
         liveArt.Visibility = bars[0].Visibility = live ? Visibility.Visible : Visibility.Hidden;
         foreach (var b in bars) b.Visibility = liveArt.Visibility;
         if (live) barTimer.Start(); else barTimer.Stop();
+    }
+
+    /// Ayar değişince kapalı adayı hemen güncelle.
+    public void RefreshCollapsed()
+    {
+        if (!expanded) ShowCollapsedState();
     }
 
     void AnimateIsland(double w, double h, bool opening)
