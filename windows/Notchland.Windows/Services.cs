@@ -58,14 +58,23 @@ sealed class WeatherService
     public string? Error { get; private set; }
     public event Action? Changed;
 
+    readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
+    readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromMinutes(1) };
+
     public WeatherService()
     {
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("Notchland/1.0");
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
         timer.Tick += async (_, _) => await RefreshAsync();
         timer.Start();
-        _ = RefreshAsync();
+        retry.Tick += async (_, _) => { retry.Stop(); await RefreshAsync(); };
+        /// Pencere kurulurken henüz arayüz eşitleme bağlamı yok; await sonrası arka iş parçacığına düşüp
+        /// arayüzü güncelleyemiyordu ("Yükleniyor…"da kalıyordu). İlk isteği döngü başlayınca at.
+        ui.BeginInvoke(DispatcherPriority.Background, new Action(() => _ = RefreshAsync()));
     }
+
+    /// Değişikliği her zaman arayüz iş parçacığında bildir.
+    void Notify() => ui.InvokeAsync(() => Changed?.Invoke());
 
     public async Task SetCityAsync(string city)
     {
@@ -83,7 +92,7 @@ sealed class WeatherService
             if (!geo.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
             {
                 Error = $"“{city}” bulunamadı";
-                Changed?.Invoke();
+                Notify();
                 return;
             }
             var place = results[0];
@@ -115,10 +124,13 @@ sealed class WeatherService
         }
         catch (Exception ex)
         {
-            Error = "Hava durumu alınamadı";
+            Error = "Hava durumu alınamadı, tekrar deneniyor";
             Program.Log(ex);
+            /// Açılışta internet henüz yoksa yarım saat beklemesin.
+            retry.Stop();
+            retry.Start();
         }
-        Changed?.Invoke();
+        Notify();
     }
 
     static async Task<JsonElement> GetJson(string url)
