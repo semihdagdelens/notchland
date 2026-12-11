@@ -41,10 +41,12 @@ struct SettingsView: View {
                 .tabItem { Label("Pano ve Müzik", systemImage: "doc.on.clipboard") }
             DictationSettings()
                 .tabItem { Label("Dikte", systemImage: "mic") }
+            FormatWheelSettings()
+                .tabItem { Label("Format çarkı", systemImage: "circle.dotted.circle") }
             ShortcutSettings()
                 .tabItem { Label("Kısayollar", systemImage: "keyboard") }
         }
-        .frame(width: 520, height: 460)
+        .frame(width: 600, height: 460)
     }
 }
 

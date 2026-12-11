@@ -66,13 +66,6 @@ struct NotchView: View {
         LiveActivity.isShown(state: state, media: media, isDictating: dictation.isActive)
     }
 
-    /// Menüler notch'a dayanırken canlı etkinlik yalnızca sağa uzar: şeklin sol kenarı
-    /// (kıvrım dahil) notch'un sol kenarına oturacak kadar sağa kaydırılır.
-    private var rightOnlyShift: CGFloat {
-        guard showsLiveActivity, state.isMenuBarCrowded else { return 0 }
-        return (size.width - state.closedSize.width) / 2 + topRadius
-    }
-
     /// İçerik değiştiğinde (sekme, bırakma alanları) geçişi tetikleyen kimlik.
     private var contentID: String {
         if state.isDraggingContent && !state.isDraggingFromShelf { return "drop" }
@@ -102,8 +95,7 @@ struct NotchView: View {
                 } else if showsLiveActivity, let track = media.track {
                     LiveActivityView(
                         track: track, visualizer: media.visualizer, tint: media.artworkColor,
-                        notchWidth: state.closedSize.width, notchHeight: state.closedSize.height,
-                        rightOnly: state.isMenuBarCrowded, leadingInset: topRadius
+                        notchWidth: state.closedSize.width, notchHeight: state.closedSize.height
                     )
                     .transition(.blurFade(scale: 0.9))
                 }
@@ -120,7 +112,7 @@ struct NotchView: View {
                             } else {
                             switch state.tab {
                             case .home:
-                                HomeContent(state: state, media: media, weather: weather, lyrics: lyrics, koci: koci, battery: battery)
+                                HomeContent(state: state, media: media, weather: weather, lyrics: lyrics, koci: koci, battery: battery, calendar: calendar)
                             case .calendar:
                                 CalendarTabView(state: state, calendar: calendar, weather: weather)
                             case .clipboard:
@@ -192,7 +184,6 @@ struct NotchView: View {
                 state.tab = .shelf
                 return shelf.handleDrop(providers)
             }
-            .offset(x: rightOnlyShift)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -347,6 +338,7 @@ private struct HomeContent: View {
     let lyrics: LyricsService
     let koci: Koci
     let battery: BatteryMonitor
+    let calendar: CalendarService
 
     var body: some View {
         HStack(spacing: 16) {
@@ -356,12 +348,13 @@ private struct HomeContent: View {
                 LyricsView(track: track, lyrics: lyrics, media: media)
             } else if let track = media.track {
                 NowPlayingView(track: track, media: media, state: state, lyrics: lyrics)
-            } else if AppSettings.shared.showKoci {
-                KociCorner(koci: koci, media: media, battery: battery)
             } else {
-                Text("Çalan bir şey yok")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if AppSettings.shared.showKoci {
+                    // Koci kendi genişliğinde kalsın; kalan alan özet sütununa.
+                    KociCorner(koci: koci, media: media, battery: battery)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                IdleGlance(state: state, media: media, calendar: calendar)
             }
             if media.track == nil || !state.showLyrics {
                 VStack(alignment: .trailing, spacing: 6) {
@@ -609,7 +602,7 @@ extension AnyTransition {
     }
 
     /// Açılışta şekil önce genişler, içerik biraz gecikmeyle bulanıklıktan netleşir;
-    /// kapanışta içerik şekilden önce hızla söner.
+    /// kapanışta içerik şekille birlikte notch'a doğru küçülerek söner.
     static var notchContent: AnyTransition {
         .asymmetric(
             insertion: .modifier(
@@ -617,11 +610,12 @@ extension AnyTransition {
                 identity: BlurFade(blur: 0, opacity: 1, scale: 1)
             )
             .animation(.spring(response: 0.42, dampingFraction: 0.86).delay(0.07)),
+            // Kapanışta içerik hemen sönmeye başlar ki küçülen şeklin kenarında kesilmiş görünmesin.
             removal: .modifier(
-                active: BlurFade(blur: 8, opacity: 0, scale: 0.95),
+                active: BlurFade(blur: 10, opacity: 0, scale: 0.88),
                 identity: BlurFade(blur: 0, opacity: 1, scale: 1)
             )
-            .animation(.easeOut(duration: 0.15))
+            .animation(.easeOut(duration: 0.2))
         )
     }
 }

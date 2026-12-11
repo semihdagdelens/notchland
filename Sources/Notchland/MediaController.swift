@@ -41,11 +41,16 @@ final class MediaController {
         didSet {
             visualizer.update(track)
             history.update(track)
+            // Çalan uygulama kapanınca son parça boş notch'ta "kaldığın yerden" diye gösterilir.
+            if track == nil, let oldValue { lastTrack = oldValue }
             if track?.title != oldValue?.title || track?.artist != oldValue?.artist {
                 onTrackChange?(track)
             }
         }
     }
+
+    /// Medya kaynağı kaybolmadan önce çalan son parça (yalnızca bellekte).
+    private(set) var lastTrack: Track?
 
     /// Parça (başlık/sanatçı) değişince çağrılır.
     @ObservationIgnored var onTrackChange: ((Track?) -> Void)?
@@ -123,6 +128,26 @@ final class MediaController {
     func playPause() { send(.togglePlayPause) }
     func next() { send(.nextTrack) }
     func previous() { send(.previousTrack) }
+
+    /// Son parçanın uygulamasını açar ve çalmayı sürdürür. Tarayıcılarda hangi sekmenin çalacağı
+    /// bilinemediği için yalnızca uygulama öne getirilir.
+    func resume(_ track: Track) {
+        guard let bundleID = track.bundleID,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return playPause() }
+        let isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = Self.browserIDs.contains(bundleID)
+        NSWorkspace.shared.openApplication(at: url, configuration: config) { [weak self] _, _ in
+            guard !Self.browserIDs.contains(bundleID) else { return }
+            // Yeni açılan uygulama "Şu An Çalıyor" kaydına girene kadar komut boşa gider.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (isRunning ? 0 : 2)) { self?.playPause() }
+        }
+    }
+
+    static let browserIDs: Set<String> = [
+        "com.apple.Safari", "com.google.Chrome", "company.thebrowser.Browser", "org.mozilla.firefox",
+        "com.microsoft.edgemac", "com.brave.Browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+    ]
 
     func seek(to seconds: TimeInterval) {
         run(["seek", String(Int(max(0, seconds) * 1_000_000))])

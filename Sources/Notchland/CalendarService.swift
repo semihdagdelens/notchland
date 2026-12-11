@@ -21,6 +21,8 @@ final class CalendarService {
     private(set) var access: Access = .unknown
     /// Seçili günün etkinlikleri.
     private(set) var events: [Event] = []
+    /// Önümüzdeki 24 saatte bitmemiş ilk saatli etkinlik; boş notch'ta gösterilir.
+    private(set) var nextEvent: Event?
     var selectedDay = Calendar.current.startOfDay(for: .now) {
         didSet { reload() }
     }
@@ -43,7 +45,10 @@ final class CalendarService {
                 NotificationCenter.default.addObserver(
                     forName: .EKEventStoreChanged, object: self.store, queue: .main
                 ) { [weak self] _ in self?.reload() }
-                let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.checkUpcoming() }
+                let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+                    self?.checkUpcoming()
+                    self?.refreshNext()
+                }
                 timer.tolerance = 10
                 RunLoop.main.add(timer, forMode: .common)
                 self.timer = timer
@@ -71,6 +76,16 @@ final class CalendarService {
         let start = selectedDay
         let end = Calendar.current.date(byAdding: .day, value: 1, to: start)!
         events = fetch(from: start, to: end)
+        refreshNext()
+    }
+
+    private func refreshNext() {
+        guard access == .granted else { return }
+        let now = Date()
+        let next = fetch(from: now, to: now.addingTimeInterval(24 * 3600))
+            .filter { !$0.isAllDay && $0.end > now }
+            .min { $0.start < $1.start }
+        if next != nextEvent { nextEvent = next }
     }
 
     private func fetch(from start: Date, to end: Date) -> [Event] {

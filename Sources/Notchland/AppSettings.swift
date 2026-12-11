@@ -195,6 +195,15 @@ final class AppSettings {
     /// Bitince metni öndeki uygulamaya yapıştır (Erişilebilirlik izni gerekir); kapalıysa yalnızca panoya kopyalanır.
     var dictationAutoPaste = AppSettings.value("dictationAutoPaste", true) { didSet { save("dictationAutoPaste", dictationAutoPaste) } }
 
+    // MARK: Format çarkı
+
+    /// ⌥ basılıyken sürüklenen dosya çarkı imlecin altında açar.
+    var optionDragWheel = AppSettings.value("optionDragWheel", true) { didSet { save("optionDragWheel", optionDragWheel) } }
+    /// JPEG, HEIC, AVIF, WebP kalitesi (0.5…1).
+    var imageQuality = AppSettings.value("imageQuality", 0.9) { didSet { save("imageQuality", imageQuality) } }
+    /// Görsel dönüştürürken en uzun kenar sınırı (piksel); 0 ise özgün boyut.
+    var imageMaxSide = AppSettings.value("imageMaxSide", 0) { didSet { save("imageMaxSide", imageMaxSide) } }
+
     // MARK: Açılışta başlat
 
     var launchAtLogin: Bool {

@@ -16,6 +16,10 @@ swift scripts/make-icon.swift icon.png   # ikonu 1024px çizer; ardından iconse
 - Test hedefi yok. Değişikliği doğrulamak için en az `swift build` hatasız geçmeli; davranış için `./scripts/install.sh` ile kurup denemek gerekir.
 - Yeni bir izin gerektiren API eklenirse `Resources/Info.plist`'e Türkçe kullanım açıklaması da eklenmeli; yoksa macOS izni sormadan reddeder veya uygulamayı kapatır.
 
+## Windows sürümü
+
+`windows/` altında ayrı bir C#/WPF uygulaması (Mac koduyla ortak kod yok); ayrıntılar `windows/README.md`'de. Mac'ten derlenir: `./windows/build.sh` → `build/windows/Notchland.exe`. Yeni sürüm `./windows/release.sh <sürüm> "notlar"` ile GitHub'da `windows-v<sürüm>` olarak yayımlanır; kurulu uygulamalar oradan kendini günceller (GitHub sürüm listesi, Windows'un tek ek dış servisi).
+
 ## Mimari
 
 - `main.swift` → `AppDelegate`: uygulamayı `.accessory` olarak başlatır, menü çubuğu simgesini ve `NotchWindowController`'ı kurar.

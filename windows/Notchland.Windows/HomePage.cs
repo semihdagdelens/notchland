@@ -1,0 +1,177 @@
+using System;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Notchland;
+
+/// Panelin bir sekmesi.
+abstract class PanelPage
+{
+    protected readonly IslandWindow W;
+    protected PanelPage(IslandWindow w) => W = w;
+    /// Ayarlarda sıra ve gizleme için kalıcı kimlik.
+    public abstract string Id { get; }
+    public abstract string Name { get; }
+    public abstract string Glyph { get; }
+    public abstract FrameworkElement View { get; }
+    public bool IsShown { get; private set; }
+    public void Show() { IsShown = true; OnShown(); }
+    public void Hide() { IsShown = false; OnHidden(); }
+    protected virtual void OnShown() { }
+    protected virtual void OnHidden() { }
+
+    /// Sayfanın kendi tuşları (ör. hesap makinesi). true dönerse tuş başka işe gitmez.
+    public virtual bool HandleKey(System.Windows.Input.Key key) => false;
+    public virtual bool HandleText(string text) => false;
+    /// Rakam tuşları sekme değiştirmek yerine sayfaya yazılır.
+    public virtual bool CapturesTyping => false;
+
+    public static readonly CultureInfo Tr = new("tr-TR");
+}
+
+/// Ana sayfa: çalan medya ve kontrolleri, sağda saat, hava ve pil.
+sealed class HomePage : PanelPage
+{
+    readonly Grid root;
+    readonly Border art, fill, track;
+    readonly TextBlock title, artist, source, pos, dur, playGlyph, clock, date, weather;
+    readonly ContentControl battery = new();
+    readonly FrameworkElement player, idle;
+    readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    public override string Id => "home";
+    public override string Name => "Ana sayfa";
+    public override string Glyph => UI.G.Home;
+    public override FrameworkElement View => root;
+
+    public HomePage(IslandWindow w) : base(w)
+    {
+        art = new Border { CornerRadius = new CornerRadius(14), Background = UI.Card, VerticalAlignment = VerticalAlignment.Center };
+        source = UI.Text("", 11, UI.Faint);
+        title = UI.Text("", 17, UI.Fg, FontWeights.SemiBold);
+        artist = UI.Text("", 13, UI.Dim);
+        track = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = UI.Card };
+        fill = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = UI.Fg, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        var bar = new Grid { Margin = new Thickness(0, 12, 0, 4) };
+        bar.Children.Add(track);
+        bar.Children.Add(fill);
+        pos = UI.Text("0:00", 11, UI.Faint);
+        dur = UI.Text("", 11, UI.Faint);
+        dur.HorizontalAlignment = HorizontalAlignment.Right;
+        var times = new Grid();
+        times.Children.Add(pos);
+        times.Children.Add(dur);
+
+        playGlyph = UI.Glyph(UI.G.Play, 22);
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-7, 4, 0, 0) };
+        controls.Children.Add(UI.IconButton(UI.G.Prev, () => W.Media.Previous(), 16, "Önceki"));
+        controls.Children.Add(UI.Clickable(playGlyph, () => W.Media.PlayPause(), padding: new Thickness(10, 6, 10, 6), tip: "Oynat / duraklat"));
+        controls.Children.Add(UI.IconButton(UI.G.Next, () => W.Media.Next(), 16, "Sonraki"));
+
+        var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        details.Children.Add(source);
+        details.Children.Add(title);
+        details.Children.Add(artist);
+        details.Children.Add(bar);
+        details.Children.Add(times);
+        details.Children.Add(controls);
+
+        var p = UI.Columns(UI.Auto, UI.Px(18), UI.Star());
+        p.Children.Add(art.At(0, 0));
+        p.Children.Add(details.At(0, 2));
+        player = p;
+
+        var empty = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        empty.Children.Add(UI.Glyph(UI.G.Music, 30, UI.Faint));
+        var t1 = UI.Text("Çalan bir şey yok", 14, UI.Dim); t1.Margin = new Thickness(0, 10, 0, 2); t1.HorizontalAlignment = HorizontalAlignment.Center;
+        var t2 = UI.Text("Spotify'da, tarayıcıda ya da bir oynatıcıda bir şey başlat", 11, UI.Faint); t2.HorizontalAlignment = HorizontalAlignment.Center;
+        empty.Children.Add(t1);
+        empty.Children.Add(t2);
+        idle = empty;
+
+        var left = new Grid();
+        left.Children.Add(player);
+        left.Children.Add(idle);
+
+        clock = UI.Text("", 40, UI.Fg, FontWeights.Light);
+        date = UI.Text("", 13, UI.Dim);
+        weather = UI.Text("", 13, UI.Dim);
+        weather.Margin = new Thickness(0, 12, 0, 6);
+        var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        right.Children.Add(clock);
+        right.Children.Add(date);
+        right.Children.Add(weather);
+        right.Children.Add(battery);
+
+        root = UI.Columns(UI.Star(), UI.Px(20), UI.Px(170));
+        root.Children.Add(left.At(0, 0));
+        root.Children.Add(new Border { Width = 1, Background = UI.Card, Margin = new Thickness(9, 8, 10, 8) }.At(0, 1));
+        root.Children.Add(right.At(0, 2));
+        root.SizeChanged += (_, _) => art.Width = art.Height = Math.Min(root.ActualHeight, 170);
+
+        tick.Tick += (_, _) => Tick();
+        W.Media.Changed += Update;
+        W.Weather.Changed += UpdateWeather;
+        W.Battery.Changed += UpdateBattery;
+        Update();
+        UpdateWeather();
+        UpdateBattery();
+        Tick();
+    }
+
+    protected override void OnShown() { Tick(); tick.Start(); }
+    protected override void OnHidden() => tick.Stop();
+
+    void Update()
+    {
+        var m = W.Media;
+        player.Visibility = m.HasMedia ? Visibility.Visible : Visibility.Collapsed;
+        idle.Visibility = m.HasMedia ? Visibility.Collapsed : Visibility.Visible;
+        title.Text = m.Title;
+        artist.Text = m.Artist;
+        source.Text = m.Source;
+        art.Background = m.Artwork == null ? UI.Card : new ImageBrush(m.Artwork) { Stretch = Stretch.UniformToFill };
+        art.Child = m.Artwork == null ? UI.Glyph(UI.G.Music, 30, UI.Faint) : null;
+        playGlyph.Text = m.IsPlaying ? UI.G.Pause : UI.G.Play;
+        fill.Background = new SolidColorBrush(Lighten(m.Accent));
+        Tick();
+    }
+
+    void Tick()
+    {
+        var now = DateTime.Now;
+        clock.Text = now.ToString("HH:mm", Tr);
+        date.Text = now.ToString("d MMMM dddd", Tr);
+        var m = W.Media;
+        if (!m.HasMedia) return;
+        var d = m.Duration;
+        var p = m.Position;
+        pos.Text = Format(p);
+        dur.Text = d > TimeSpan.Zero ? Format(d) : "";
+        fill.Width = d > TimeSpan.Zero ? track.ActualWidth * Math.Clamp(p / d, 0, 1) : 0;
+    }
+
+    void UpdateWeather()
+    {
+        var w = W.Weather;
+        if (w.Temperature is double t)
+        {
+            var (sym, text) = WeatherService.Describe(w.Code, w.IsDay);
+            weather.Text = $"{sym}  {t:0}°  {text}";
+            weather.ToolTip = w.City;
+        }
+        else weather.Text = w.Error ?? "";
+    }
+
+    void UpdateBattery() =>
+        battery.Content = W.Battery.HasBattery ? UI.Battery(W.Battery.Percent, W.Battery.Charging) : null;
+
+    static string Format(TimeSpan t) =>
+        t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+
+    public static Color Lighten(Color c) =>
+        Color.FromRgb((byte)(c.R + (255 - c.R) * 0.35), (byte)(c.G + (255 - c.G) * 0.35), (byte)(c.B + (255 - c.B) * 0.35));
+}

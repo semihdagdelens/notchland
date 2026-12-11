@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import PDFKit
 import UniformTypeIdentifiers
+import Vision
 
 /// Kullanıcının kurduğu araçlar (`brew install ffmpeg yt-dlp`, cwebp de ffmpeg'in bağımlılığı olarak gelir). Pakete gömülmez:
 /// Homebrew derlemesi GPL, Notchland MIT. Uygulamalar kabuğun PATH'ini görmediği için yaygın konumlara
@@ -18,14 +19,23 @@ enum ExternalTool: String {
 /// Format çarkındaki hedefler. Dönüştürme macOS'in kendi araçlarıyla yapılır; sistemin yazamadığı
 /// biçimler (`needsFFmpeg`) ffmpeg kuruluysa çarkta görünür.
 enum FileFormat: String, CaseIterable, Identifiable {
-    case png, jpeg, heic, tiff, gif, bmp, pdf, webp
+    case png, jpeg, heic, tiff, gif, bmp, pdf, webp, avif, icns, ico
     case mp4, mov, m4v, mkv, webm
     case m4a, wav, aiff, flac, caf, mp3
     case txt, rtf, docx, doc, odt, html
+    case csv, tsv, json
+    /// Biçim değil, görseldeki/taranmış PDF'teki yazıyı okuma; sonuç TXT olarak yazılır ve panoya kopyalanır.
+    case ocr
 
     var id: String { rawValue }
     var title: String { rawValue.uppercased() }
-    var fileExtension: String { self == .jpeg ? "jpg" : rawValue }
+    var fileExtension: String {
+        switch self {
+        case .jpeg: "jpg"
+        case .ocr: "txt"
+        default: rawValue
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -37,6 +47,9 @@ enum FileFormat: String, CaseIterable, Identifiable {
         case .bmp: "squareshape.split.3x3"
         case .pdf: "doc.richtext.fill"
         case .webp: "globe"
+        case .avif: "sparkles.rectangle.stack"
+        case .icns: "app.dashed"
+        case .ico: "app.badge"
         case .mp4: "play.rectangle.fill"
         case .mov: "film"
         case .m4v: "tv"
@@ -54,6 +67,10 @@ enum FileFormat: String, CaseIterable, Identifiable {
         case .doc: "doc.text"
         case .odt: "doc.append"
         case .html: "chevron.left.forwardslash.chevron.right"
+        case .csv: "tablecells"
+        case .tsv: "tablecells.badge.ellipsis"
+        case .json: "curlybraces"
+        case .ocr: "text.viewfinder"
         }
     }
 
@@ -68,6 +85,9 @@ enum FileFormat: String, CaseIterable, Identifiable {
         case .bmp: "Sıkıştırmasız"
         case .pdf: "Her yerde aynı görünür"
         case .webp: "Web için küçük boyut"
+        case .avif: "WebP'den de küçük, yeni tarayıcılar"
+        case .icns: "macOS uygulama simgesi"
+        case .ico: "Windows ve site simgesi"
         case .mp4: "En uyumlu video"
         case .mov: "Apple'ın video kabı"
         case .m4v: "iTunes uyumlu video"
@@ -85,6 +105,10 @@ enum FileFormat: String, CaseIterable, Identifiable {
         case .doc: "Eski Word belgesi"
         case .odt: "OpenDocument metni"
         case .html: "Web sayfası"
+        case .csv: "Virgülle ayrılmış tablo"
+        case .tsv: "Sekmeyle ayrılmış tablo"
+        case .json: "Satırlar nesne listesi olur"
+        case .ocr: "Yazıyı çıkarır, panoya kopyalar"
         }
     }
 
@@ -105,7 +129,10 @@ enum FileFormat: String, CaseIterable, Identifiable {
         return writable.contains(type.identifier)
     }
 
-    fileprivate var imageType: UTType? {
+    /// Kalite ayarının uygulandığı kayıplı biçimler.
+    var isLossy: Bool { [.jpeg, .heic, .avif, .webp].contains(self) }
+
+    var imageType: UTType? {
         switch self {
         case .png: .png
         case .jpeg: .jpeg
@@ -113,6 +140,9 @@ enum FileFormat: String, CaseIterable, Identifiable {
         case .tiff: .tiff
         case .gif: .gif
         case .bmp: .bmp
+        case .avif: UTType(filenameExtension: "avif")
+        case .icns: .icns
+        case .ico: .ico
         default: nil
         }
     }
@@ -131,6 +161,8 @@ enum FileFormat: String, CaseIterable, Identifiable {
 /// Aynı araçla dönüştürülebilen dosya aileleri; çarkta hangi dilimlerin çıkacağını belirler.
 enum FormatFamily {
     case image, video, audio, document, pdf
+    /// Tablo verisi: CSV, TSV, JSON birbirine çevrilir.
+    case data
     /// Dosya değil, video bağlantısı: yt-dlp ile indirilir.
     case download
 
@@ -181,6 +213,9 @@ enum FormatFamily {
             self = .video
         } else if type?.conforms(to: .audio) == true {
             self = .audio
+        } else if ["csv", "tsv", "json"].contains(ext) {
+            // Düz metin sayılmadan önce: yoksa belge ailesine düşer.
+            self = .data
         } else if Self.documentExtensions.contains(ext) || type?.conforms(to: .plainText) == true {
             self = .document
         } else {
@@ -190,11 +225,12 @@ enum FormatFamily {
 
     private var allTargets: [FileFormat] {
         switch self {
-        case .image: [.png, .jpeg, .webp, .heic, .pdf, .tiff, .gif, .bmp]
+        case .image: [.png, .jpeg, .webp, .heic, .pdf, .ocr, .avif, .tiff, .gif, .icns, .ico, .bmp]
         case .video: [.mp4, .mov, .webm, .mkv, .gif, .mp3, .m4a, .m4v]
         case .audio: [.mp3, .m4a, .wav, .flac, .aiff, .caf]
         case .document: [.pdf, .docx, .txt, .rtf, .html, .odt, .doc]
-        case .pdf: [.png, .jpeg, .heic, .txt]
+        case .pdf: [.png, .jpeg, .heic, .txt, .ocr]
+        case .data: [.csv, .json, .tsv]
         case .download: [.mp4, .mp3]
         }
     }
@@ -227,7 +263,7 @@ enum FormatConverter {
         if family == .download { return try await download(source, as: format, onProgress: onProgress) }
         let directory = outputDirectory(for: source)
         let name = source.deletingPathExtension().lastPathComponent
-        if family == .pdf, format != .txt {
+        if family == .pdf, format != .txt, format != .ocr {
             return try renderPDF(source, to: format, directory: directory, name: name)
         }
 
@@ -235,7 +271,9 @@ enum FormatConverter {
         do {
             switch family {
             case .image:
-                if format == .webp {
+                if format == .ocr {
+                    try await recognizeImageText(source, destination: destination)
+                } else if format == .webp {
                     try await convertToWebP(source, destination: destination)
                 } else {
                     try convertImage(source, to: format, destination: destination)
@@ -243,7 +281,13 @@ enum FormatConverter {
             case .video, .audio:
                 try await convertMedia(source, to: format, family: family, destination: destination)
             case .document: try await convertDocument(source, to: format, destination: destination)
-            case .pdf: try extractPDFText(source, destination: destination)
+            case .data: try TableData.convert(source, to: format, destination: destination)
+            case .pdf:
+                if format == .ocr {
+                    try await recognizePDFText(source, destination: destination)
+                } else {
+                    try extractPDFText(source, destination: destination)
+                }
             case .download: break
             }
         } catch {
@@ -257,7 +301,7 @@ enum FormatConverter {
     // MARK: - Hedef konum
 
     /// Pano kaydı ve bırakılan geçici içerikler kullanıcının görmediği klasörlerde durur; sonuç Masaüstüne gider.
-    private static func outputDirectory(for source: URL) -> URL {
+    static func outputDirectory(for source: URL) -> URL {
         let manager = FileManager.default
         let directory = source.deletingLastPathComponent().standardizedFileURL
         let hidden = [
@@ -270,7 +314,7 @@ enum FormatConverter {
     }
 
     /// Var olan bir dosyanın üzerine asla yazma.
-    private static func uniqueURL(in directory: URL, name: String, fileExtension: String) -> URL {
+    static func uniqueURL(in directory: URL, name: String, fileExtension: String) -> URL {
         var url = directory.appendingPathComponent(name).appendingPathExtension(fileExtension)
         var counter = 2
         while FileManager.default.fileExists(atPath: url.path) {
@@ -282,8 +326,13 @@ enum FormatConverter {
 
     // MARK: - Görsel
 
+    /// Ayarlardaki kalite (kayıplı biçimler için) ve en uzun kenar sınırı.
+    static var imageQuality: Double { AppSettings.shared.imageQuality }
+    static var imageMaxSide: Int { AppSettings.shared.imageMaxSide }
+
     private static func convertImage(_ source: URL, to format: FileFormat, destination: URL) throws {
         if format == .pdf { return try writeImagePDF(source, destination: destination) }
+        if format == .icns || format == .ico { return try writeIcon(source, to: format, destination: destination) }
         guard let input = CGImageSourceCreateWithURL(source as CFURL, nil), CGImageSourceGetCount(input) > 0,
               let type = format.imageType else {
             throw ConversionError("Görsel okunamadı")
@@ -293,14 +342,20 @@ enum FormatConverter {
         guard let output = CGImageDestinationCreateWithURL(destination as CFURL, type.identifier as CFString, frames, nil) else {
             throw ConversionError("\(format.title) yazılamıyor")
         }
+        let maxSide = imageMaxSide
         for index in 0..<frames {
             var options: [CFString: Any] = [:]
-            if format == .jpeg || format == .heic { options[kCGImageDestinationLossyCompressionQuality] = 0.9 }
+            if format.isLossy { options[kCGImageDestinationLossyCompressionQuality] = imageQuality }
             // JPEG ve BMP'de şeffaflık yok; pencere gölgeli ekran görüntüleri siyah zeminli çıkmasın.
-            if format == .jpeg || format == .bmp, let image = CGImageSourceCreateImageAtIndex(input, index, nil),
-               let opaque = flattened(image) {
-                let original = CGImageSourceCopyPropertiesAtIndex(input, index, nil) as? [CFString: Any] ?? [:]
-                CGImageDestinationAddImage(output, opaque, original.merging(options) { $1 } as CFDictionary)
+            let needsOpaque = format == .jpeg || format == .bmp
+            if needsOpaque || maxSide > 0 {
+                guard var image = maxSide > 0 ? uprightImage(input, at: index, maxSide: maxSide)
+                        : CGImageSourceCreateImageAtIndex(input, index, nil) else { throw ConversionError("Görsel okunamadı") }
+                if needsOpaque, let opaque = flattened(image) { image = opaque }
+                var properties = CGImageSourceCopyPropertiesAtIndex(input, index, nil) as? [CFString: Any] ?? [:]
+                // Küçültülen görsel zaten dik çizildi; yön etiketi kalırsa ikinci kez döndürülür.
+                if maxSide > 0 { properties = withoutOrientation(properties) }
+                CGImageDestinationAddImage(output, image, properties.merging(options) { $1 } as CFDictionary)
             } else {
                 CGImageDestinationAddImageFromSource(output, input, index, options as CFDictionary)
             }
@@ -308,14 +363,62 @@ enum FormatConverter {
         guard CGImageDestinationFinalize(output) else { throw ConversionError("\(format.title) yazılamadı") }
     }
 
-    private static func flattened(_ image: CGImage) -> CGImage? {
+    /// EXIF yönü uygulanmış, istenirse en uzun kenarı `maxSide`'ı geçmeyecek kadar küçültülmüş görsel (büyütmez).
+    static func uprightImage(_ input: CGImageSource, at index: Int = 0, maxSide: Int = 0) -> CGImage? {
+        let properties = CGImageSourceCopyPropertiesAtIndex(input, index, nil) as? [CFString: Any] ?? [:]
+        let width = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let height = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let natural = max(width, height, 1)
+        return CGImageSourceCreateThumbnailAtIndex(input, index, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide > 0 ? min(maxSide, natural) : natural,
+        ] as CFDictionary)
+    }
+
+    static func withoutOrientation(_ properties: [CFString: Any]) -> [CFString: Any] {
+        var properties = properties
+        properties[kCGImagePropertyOrientation] = 1
+        if var tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+            tiff[kCGImagePropertyTIFFOrientation] = 1
+            properties[kCGImagePropertyTIFFDictionary] = tiff
+        }
+        properties[kCGImagePropertyPixelWidth] = nil
+        properties[kCGImagePropertyPixelHeight] = nil
+        return properties
+    }
+
+    /// Simge dosyaları birkaç kare boy ister; görsel ortalanıp şeffaf kenarlarla kareye oturtulur.
+    private static func writeIcon(_ source: URL, to format: FileFormat, destination: URL) throws {
+        guard let input = CGImageSourceCreateWithURL(source as CFURL, nil), let image = uprightImage(input),
+              let type = format.imageType else { throw ConversionError("Görsel okunamadı") }
+        let sizes = format == .icns ? [16, 32, 64, 128, 256, 512, 1024] : [16, 32, 48, 256]
+        guard let output = CGImageDestinationCreateWithURL(destination as CFURL, type.identifier as CFString, sizes.count, nil) else {
+            throw ConversionError("\(format.title) yazılamıyor")
+        }
+        for side in sizes {
+            guard let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { continue }
+            let scale = CGFloat(side) / CGFloat(max(image.width, image.height))
+            let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: (CGFloat(side) - size.width) / 2, y: (CGFloat(side) - size.height) / 2,
+                                           width: size.width, height: size.height))
+            if let icon = context.makeImage() { CGImageDestinationAddImage(output, icon, nil) }
+        }
+        guard CGImageDestinationFinalize(output) else { throw ConversionError("\(format.title) yazılamadı") }
+    }
+
+    static func flattened(_ image: CGImage) -> CGImage? {
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         guard let context = whiteContext(width: image.width, height: image.height) else { return nil }
         context.draw(image, in: rect)
         return context.makeImage()
     }
 
-    private static func whiteContext(width: Int, height: Int) -> CGContext? {
+    static func whiteContext(width: Int, height: Int) -> CGContext? {
         let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -342,28 +445,30 @@ enum FormatConverter {
         guard let type = format.imageType else { throw ConversionError("\(format.title) yazılamıyor") }
         var first: URL?
         for index in 0..<document.pageCount {
-            guard let page = document.page(at: index) else { continue }
-            let box = page.bounds(for: .mediaBox)
-            let isSideways = page.rotation % 180 != 0
-            let scale: CGFloat = 2
-            let width = Int((isSideways ? box.height : box.width) * scale)
-            let height = Int((isSideways ? box.width : box.height) * scale)
-            guard let context = whiteContext(width: width, height: height) else { continue }
-            context.scaleBy(x: scale, y: scale)
-            page.draw(with: .mediaBox, to: context)
-
+            guard let page = document.page(at: index), let image = renderPage(page, scale: 2) else { continue }
             let pageName = document.pageCount == 1 ? name : "\(name)-\(index + 1)"
             let url = uniqueURL(in: directory, name: pageName, fileExtension: format.fileExtension)
-            guard let image = context.makeImage(),
-                  let output = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
+            guard let output = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
                 throw ConversionError("\(format.title) yazılamıyor")
             }
-            CGImageDestinationAddImage(output, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+            CGImageDestinationAddImage(output, image, [kCGImageDestinationLossyCompressionQuality: imageQuality] as CFDictionary)
             guard CGImageDestinationFinalize(output) else { throw ConversionError("\(format.title) yazılamadı") }
             first = first ?? url
         }
         guard let first else { throw ConversionError("PDF'te sayfa yok") }
         return first
+    }
+
+    /// Sayfa beyaz zemine, dönüşü hesaba katılarak çizilir.
+    static func renderPage(_ page: PDFPage, scale: CGFloat) -> CGImage? {
+        let box = page.bounds(for: .mediaBox)
+        let isSideways = page.rotation % 180 != 0
+        let width = Int((isSideways ? box.height : box.width) * scale)
+        let height = Int((isSideways ? box.width : box.height) * scale)
+        guard let context = whiteContext(width: width, height: height) else { return nil }
+        context.scaleBy(x: scale, y: scale)
+        page.draw(with: .mediaBox, to: context)
+        return context.makeImage()
     }
 
     private static func extractPDFText(_ source: URL, destination: URL) throws {
@@ -374,10 +479,57 @@ enum FormatConverter {
         try text.write(to: destination, atomically: true, encoding: .utf8)
     }
 
-    private static func openPDF(_ source: URL) throws -> PDFDocument {
+    static func openPDF(_ source: URL) throws -> PDFDocument {
         guard let document = PDFDocument(url: source) else { throw ConversionError("PDF okunamadı") }
         guard !document.isLocked else { throw ConversionError("PDF parolalı") }
         return document
+    }
+
+    // MARK: - Metin tanıma (OCR)
+
+    /// Vision cihazda çalışır; görsel hiçbir yere gönderilmez.
+    private static func recognizeImageText(_ source: URL, destination: URL) async throws {
+        let text = try await recognizeText(VNImageRequestHandler(url: source))
+        try writeRecognized(text, to: destination)
+    }
+
+    /// Taranmış PDF'in metin katmanı olmadığından her sayfa görüntüye çizilip okunur.
+    private static func recognizePDFText(_ source: URL, destination: URL) async throws {
+        let document = try openPDF(source)
+        var pages: [String] = []
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index), let image = renderPage(page, scale: 2) else { continue }
+            let text = try await recognizeText(VNImageRequestHandler(cgImage: image))
+            if !text.isEmpty { pages.append(text) }
+        }
+        try writeRecognized(pages.joined(separator: "\n\n"), to: destination)
+    }
+
+    private static func writeRecognized(_ text: String, to destination: URL) throws {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ConversionError("Okunabilir yazı bulunamadı")
+        }
+        try text.write(to: destination, atomically: true, encoding: .utf8)
+    }
+
+    /// `perform` eşzamanlı ve yavaş; ana iş parçacığını bloklamasın diye ayrı görevde çalışır.
+    private static func recognizeText(_ handler: VNImageRequestHandler) async throws -> String {
+        try await Task.detached(priority: .userInitiated) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            // Türkçe her sürümde desteklenmeyebilir; desteklenmeyen dil isteği hata verir.
+            let supported = (try? request.supportedRecognitionLanguages()) ?? []
+            let preferred = ["tr-TR", "en-US"].filter(supported.contains)
+            if preferred.isEmpty {
+                request.automaticallyDetectsLanguage = true
+            } else {
+                request.recognitionLanguages = preferred
+            }
+            try handler.perform([request])
+            // Gözlemler satır satır, yukarıdan aşağı gelir.
+            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        }.value
     }
 
     // MARK: - İndirme
@@ -505,15 +657,11 @@ enum FormatConverter {
     /// düz bir PNG'ye açılır. Hareketli GIF kareleri korunsun diye gif2webp'e doğrudan verilir.
     private static func convertToWebP(_ source: URL, destination: URL) async throws {
         if source.pathExtension.lowercased() == "gif", let gif2webp = ExternalTool.gif2webp.path {
-            return try await run(gif2webp, ["-quiet", "-q", "85", "-mt", source.path, "-o", destination.path])
+            return try await run(gif2webp, ["-quiet", "-q", webPQuality, "-mt", source.path, "-o", destination.path])
         }
         guard let cwebp = ExternalTool.cwebp.path else { throw ConversionError("cwebp kurulu değil (brew install webp)") }
         guard let input = CGImageSourceCreateWithURL(source as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(input, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 1 << 16,
-              ] as CFDictionary)
+              let image = uprightImage(input, maxSide: imageMaxSide)
         else { throw ConversionError("Görsel okunamadı") }
 
         let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
@@ -523,8 +671,10 @@ enum FormatConverter {
         }
         CGImageDestinationAddImage(output, image, nil)
         guard CGImageDestinationFinalize(output) else { throw ConversionError("Görsel okunamadı") }
-        try await run(cwebp, ["-quiet", "-q", "85", "-mt", work.path, "-o", destination.path])
+        try await run(cwebp, ["-quiet", "-q", webPQuality, "-mt", work.path, "-o", destination.path])
     }
+
+    private static var webPQuality: String { String(Int((imageQuality * 100).rounded())) }
 
     private static func runFFmpeg(_ source: URL, arguments: [String], destination: URL) async throws {
         guard let ffmpeg = ExternalTool.ffmpeg.path else { throw ConversionError("ffmpeg kurulu değil (brew install ffmpeg)") }
