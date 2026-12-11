@@ -9,11 +9,18 @@ namespace Notchland;
 static class Program
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
-        /// İkinci kez açılırsa ekranda iki ada olmasın.
+        /// İkinci kez açılırsa ekranda iki ada olmasın. Güncellemeden sonra açılan yeni sürüm ise
+        /// eskisinin kapanmasını bekler.
+        int updated = Array.IndexOf(args, "--updated");
         using var mutex = new Mutex(true, "Notchland.Windows.TekKopya", out bool first);
-        if (!first) return;
+        if (!first)
+        {
+            if (updated < 0) return;
+            try { if (!mutex.WaitOne(TimeSpan.FromSeconds(20))) return; }
+            catch (AbandonedMutexException) { }
+        }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         /// Tek bir hata uygulamayı kapatmasın; günlüğe yaz, devam et.
@@ -24,6 +31,8 @@ static class Program
         var window = new IslandWindow();
         var tray = new Tray(window);
         app.Exit += (_, _) => { tray.Dispose(); window.Shutdown(); };
+        if (updated >= 0 && updated + 1 < args.Length)
+            window.Loaded += (_, _) => window.Notify("Notchland güncellendi", $"Sürüm {args[updated + 1]}", seconds: 6);
         window.Show();
         app.Run();
     }

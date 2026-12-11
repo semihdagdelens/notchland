@@ -50,10 +50,22 @@ Takvim'in kısayolu Mac'teki gibi T değil C: Türkçe klavyede Ctrl+Alt+T (AltG
 
 Bildirim alanındaki Notchland simgesinin sağ tık menüsünden panel boyutu (Küçük / Orta / Büyük), Windows açılınca başlatma ve çıkış ayarlanır.
 
+## Güncelleme
+
+Notchland kendini günceller: açılıştan kısa süre sonra ve altı saatte bir GitHub'daki en yeni Windows sürümüne bakar, daha yenisi varsa indirip yerine koyar ve yeniden başlar (panel açıkken beklemeye alır). Ayarlar'da "Kendiliğinden güncelle" ile kapatılabilir, "Güncellemeleri denetle" ile hemen denetlenir. Exe'nin yazılabilir bir klasörde (Masaüstü, Belgeler, İndirilenler) durması yeterli; Program Files'a konursa yönetici izni olmadan güncellenemez.
+
+Yeni sürüm yayımlamak (Mac'te, `gh` girişli):
+
+```sh
+./windows/release.sh 1.2.0 "Bu sürümde neler var"
+```
+
+Betik sürümü yazar, exe'yi derler, commit'ler, dalı gönderir ve GitHub'da `windows-v1.2.0` olarak yayımlar.
+
 ## Veriler ve ağ
 
 - Pano geçmişi, raf, notlar ve ayarlar `%APPDATA%\Notchland\` altında durur; hiçbir şey dışarı gönderilmez.
-- Hava durumu için yalnızca [Open-Meteo](https://open-meteo.com) kullanılır (anahtar gerektirmez). Konum izni istenmez, Takvim sekmesindeki şehir adı kullanılır.
+- Hava durumu için [Open-Meteo](https://open-meteo.com) kullanılır (anahtar gerektirmez). Güncelleme için GitHub'daki sürüm listesine bakılır; ikisinde de kişisel veri gönderilmez. Konum izni istenmez, Takvim sekmesindeki şehir adı kullanılır.
 
 ## Mac sürümünde olup burada olmayanlar
 

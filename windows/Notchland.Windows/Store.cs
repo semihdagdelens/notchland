@@ -71,6 +71,9 @@ public sealed class Settings
     /// Explorer'dan bir dosyayı Alt basılıyken sürükleyince çark açılır.
     public bool AltDragWheel { get; set; } = true;
 
+    /// GitHub'daki yeni Windows sürümünü kendiliğinden indirip kurar.
+    public bool AutoUpdate { get; set; } = true;
+
     // Sekmeler: sıra ve gizlenenler (kimlikleriyle).
     public List<string> TabOrder { get; set; } = new();
     public List<string> HiddenTabs { get; set; } = new();

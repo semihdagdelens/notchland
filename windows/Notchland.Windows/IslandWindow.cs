@@ -233,7 +233,7 @@ sealed class IslandWindow : Window
         Battery.Changed += UpdateHeader;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(Position);
         SourceInitialized += (_, _) => Hook();
-        Loaded += async (_, _) => await Media.StartAsync();
+        Loaded += async (_, _) => { Updater.Start(this); await Media.StartAsync(); };
 
         UpdateHeader();
         OnMediaChanged();
@@ -349,6 +349,8 @@ sealed class IslandWindow : Window
     }
 
     public bool IsRecording => recorder != null;
+
+    public bool IsExpanded => expanded;
 
     // MARK: - Açma / kapama
 

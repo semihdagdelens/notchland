@@ -74,6 +74,8 @@ sealed class SettingsPage : PanelPage
         input.GotKeyboardFocus += (_, _) => W.Activate();
         general.Children.Add(Row("Hava durumu şehri (Enter)", box));
         general.Children.Add(Row("Pano, raf, notlar", UI.Pill("Veri klasörü", () => UI.Open(Store.Dir), UI.G.OpenFolder)));
+        general.Children.Add(Row("Kendiliğinden güncelle", Toggle(s.AutoUpdate, v => { s.AutoUpdate = v; s.Save(); })));
+        general.Children.Add(Row($"Sürüm {Updater.CurrentText}", UI.Pill("Güncellemeleri denetle", () => _ = Updater.CheckAsync(W, userInitiated: true), "\uE895")));
         root.Children.Add(general);
 
         // MARK: Sekmeler
