@@ -173,7 +173,7 @@
   .stage { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; align-items: stretch; }
   @media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
   /* Kareler videodan; sekme içeriği görünsün diye panele yakınlaştırılır. */
-  .stage .shot img { aspect-ratio: 16 / 6; object-position: 50% 25%; transform: scale(1.25); transform-origin: 50% 20%; }
+  .stage .shot img { aspect-ratio: 16 / 6; object-position: 50% 28%; transform: scale(1.06); transform-origin: 50% 45%; }
   .panel-text {
     padding: 32px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line);
     display: flex; flex-direction: column; justify-content: center;
@@ -293,6 +293,7 @@
     <a class="brand" href="#"><img src="assets/icon.png" alt="">Notchland</a>
     <nav class="nav-links">
       <a href="#ozellikler">Özellikler</a>
+      <a href="#format-carki">Format çarkı</a>
       <a href="#koci">Koci</a>
       <a href="#gizlilik">Gizlilik</a>
       <a href="#kurulum">Kurulum</a>
@@ -411,6 +412,30 @@
           <h3>Şarkı sözü çevirisi</h3>
           <p>Senkron sözlerin yanında yabancı şarkıların satır satır Türkçe çevirisi, macOS'un cihaz içi çevirisiyle.</p>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Format çarkı -->
+  <section class="section" id="format-carki">
+    <div class="wrap">
+      <div class="reveal">
+        <div class="kicker">Format çarkı</div>
+        <h2>Sürükle. Bırak. Dönüştür.</h2>
+        <p class="sub">Finder'dan bir dosyayı ⌥ basılıyken sürükle; çark imlecin altında açılır, dosyayı bir dilime bırakman yeter. Özgün dosyaya hiç dokunmaz.</p>
+      </div>
+      <div class="split">
+        <div class="shot reveal"><img src="assets/format-carki.jpg" alt="İmlecin çevresinde açılan format çarkı, JPEG dilimi seçili" loading="lazy"></div>
+        <ul class="list reveal">
+          <li><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9e6bff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M21 12h-5.5M12 21v-5.5M3 12h5.5"/></svg></span>
+            <div><b>Her şey bir çarkta</b><small>Görsel, video, ses, belge, PDF ve tablo (CSV, TSV, JSON). AVIF, ICNS ve ICO da var. ⌃⌥F Finder'daki seçimi ya da panodaki dosyayı açar.</small></div></li>
+          <li><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff9f3d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5V18h15.5M2.5 6H18v15.5"/></svg></span>
+            <div><b>Arka yüzde araçlar</b><small>Tab ya da kaydırma çarkı çevirir: kırp, döndür, yarı boyut, siyah beyaz, meta veri sil, görselleri tek PDF yap, PDF birleştir, böl, küçült, ZIP.</small></div></li>
+          <li><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3ddc84" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 10h8M8 14h5"/></svg></span>
+            <div><b>Cihazda OCR</b><small>Görseldeki ya da taranmış PDF'teki yazıyı okur, TXT olarak yazar ve panoya kopyalar.</small></div></li>
+          <li><span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff6a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg></span>
+            <div><b>Bağlantıdan indir</b><small>Bir video bağlantısı kopyalayıp ⌃⌥F'ye bas: çark MP4 ya da MP3 sunar (<code style="font-family:var(--mono);font-size:12px">brew install yt-dlp</code>). Dönüştürülenler İndirilenler sekmesinde listelenir.</small></div></li>
+        </ul>
       </div>
     </div>
   </section>
@@ -570,8 +595,11 @@
       text: 'CPU, bellek, GPU, ağ ve disk kullanımı küçük canlı grafiklerle.',
       items: ['Canlı kullanım grafikleri', 'Ağ yükleme/indirme hızı', 'Disk doluluğu'] },
     { id: 'hesap', name: 'Hesap makinesi', img: 'hesap.jpg', title: 'Hesap bile burada.',
-      text: 'Geçmişli bir hesap makinesi; açınca klavye odağı doğrudan ona geçer.',
-      items: ['İşlem geçmişi', 'Tamamen klavyeyle kullanım', 'Yüzde ve zincirleme işlemler'] },
+      text: 'Solda geçmiş ve anlık sonuç, sağda tuş takımı; panel açıkken klavyeyle de yazılır.',
+      items: ['Yazdıkça sonuç', 'İşlem geçmişi, tıkla geri al', 'Yüzde, ±, parantez', 'Sonuca tıkla, kopyala'] },
+    { id: 'kisayol', name: 'Kısayollar', img: 'kisayollar.jpg', title: 'Her şeye bir kısayol.',
+      text: 'Her sekme ve araç ⌃⌥ + bir harfle açılır; ⌃⌥K hepsinin tablosunu gösterir.',
+      items: ['Ayarlar › Kısayollar’dan değiştir', 'Aynı kısayol kapatır', '← → sekmeler, ↓ sayfadaki düğmeler'] },
   ];
   const bar = document.querySelector('.tabbar');
   const img = document.getElementById('tab-img');
