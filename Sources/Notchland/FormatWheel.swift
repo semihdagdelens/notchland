@@ -19,22 +19,82 @@ private final class FormatWheelPanel: NSPanel {
         isMovable = false
     }
 
-    /// Esc ve yön tuşları için odak alır; uygulamayı etkinleştirmediğinden kapanınca odak öndeki uygulamaya döner.
+    /// Esc, Tab ve yön tuşları için odak alır; uygulamayı etkinleştirmediğinden kapanınca odak öndeki uygulamaya döner.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+}
+
+/// ⌥ ile sürüklenen dosyanın bırakıldığı yer. Dilimi imlecin yönü seçer; bırakmak onu onaylar.
+private final class WheelDropView: NSView {
+    var onUpdate: (() -> Bool)?
+    var onDrop: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { operation() }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { operation() }
+
+    /// Göbekte bırakmak vazgeçmektir: işlem yok denince dosya yerine geri süzülür.
+    private func operation() -> NSDragOperation { onUpdate?() == true ? .copy : [] }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        onDrop?()
+        return true
+    }
+}
+
+/// Dilimdeki şey: ön yüzde bir biçim, arka yüzde bir araç.
+enum WheelItem: Hashable {
+    case format(FileFormat)
+    case tool(FileTool)
+
+    var title: String {
+        switch self {
+        case .format(let format): format.title
+        case .tool(let tool): tool.title
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .format(let format): format.symbol
+        case .tool(let tool): tool.symbol
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .format(let format): format.hint
+        case .tool(let tool): tool.hint
+        }
+    }
 }
 
 @Observable
 private final class FormatWheelModel {
     var sources: [URL] = []
-    var targets: [FileFormat] = []
+    var front: [WheelItem] = []
+    var back: [WheelItem] = []
+    var isBack = false
+    /// Çevirme sırasında dikey eksen etrafındaki açı.
+    var flipAngle: Double = 0
     var family: FormatFamily = .image
     var highlighted: Int?
     var isOpen = false
+    var isDragging = false
+
+    var items: [WheelItem] { isBack ? back : front }
+    var canFlip: Bool { !front.isEmpty && !back.isEmpty }
 }
 
-/// Dosya formatı değiştirici: kısayolu basılı tut, imleci bir dilime doğru kaydır, bırak.
-/// Kısa basılırsa çark açık kalır; tıklamayla, yön tuşları ve Return ile seçilir, Esc kapatır.
+/// Dosya formatı değiştirici. Üç yoldan açılır: kısayolu basılı tutup bir dilime kaydırmak, ⌥ ile bir dosyayı
+/// sürükleyip dilime bırakmak, ya da çentiğe/listeye bırakılan dosya. Kısa basılırsa çark açık kalır; tıklamayla,
+/// yön tuşları ve Return ile seçilir, Tab veya kaydırma arka yüze (araçlara) çevirir, Esc kapatır.
 final class FormatWheelController {
     /// Finder'da seçim yoksa kullanılacak dosyalar (panodaki son dosya veya görsel).
     var fallbackSources: () -> [URL] = { [] }
@@ -49,12 +109,25 @@ final class FormatWheelController {
     private static let holdThreshold: TimeInterval = 0.3
     /// Göbek bölgesi: imleç buraya dönünce seçim kalkar, bırakmak vazgeçmek olur.
     private static let deadZone: CGFloat = 36
+    /// Tekerleğin tek bir çevirişi art arda birçok olay üretir; bu aralıktakiler tek çevirme sayılır.
+    private static let wheelQuiet: TimeInterval = 0.35
 
     private let model = FormatWheelModel()
+    private let dragTrigger = OptionDragTrigger()
     private var panel: FormatWheelPanel?
     private var monitors: [Any] = []
     private var pressedAt: Date?
     private var isResolving = false
+    private var isFlipping = false
+    private var lastWheel = Date.distantPast
+    /// Sürüklerken olaylar sürükleme oturumuna gittiği için imleç ve düğme zamanlayıcıyla izlenir.
+    private var dragTimer: Timer?
+    private var didDrop = false
+
+    init() {
+        dragTrigger.onDrag = { [weak self] urls in self?.open(urls, dragging: true) }
+        dragTrigger.start()
+    }
 
     // MARK: - Açılış
 
@@ -76,42 +149,64 @@ final class FormatWheelController {
     }
 
     func hotKeyReleased() {
-        guard isVisible, let pressedAt, Date().timeIntervalSince(pressedAt) >= Self.holdThreshold else { return }
+        guard isVisible, !model.isDragging, let pressedAt, Date().timeIntervalSince(pressedAt) >= Self.holdThreshold else { return }
         confirm()
     }
 
     /// Çarkı verilen dosyalar için açar. Karışık seçimde ilk dosyanın ailesi kullanılır.
-    func open(_ urls: [URL]) {
+    func open(_ urls: [URL], dragging: Bool = false) {
         guard !isVisible else { return }
         guard let first = urls.first else {
-            onNotice?("Dönüştürülecek dosya yok", "Finder'da bir dosya seç, çentiğe sürükle ya da video bağlantısı kopyala")
+            onNotice?("Dönüştürülecek dosya yok", "Finder'da bir dosya seç, ⌥ ile sürükle ya da video bağlantısı kopyala")
             return
         }
         guard let family = FormatFamily(url: first) else {
-            onNotice?("\(first.lastPathComponent) dönüştürülemiyor", "Bu dosya türü desteklenmiyor")
+            // Sürüklerken her dosya için uyarı çıkarmak gürültü olur; çark sessizce açılmaz.
+            if !dragging { onNotice?("\(first.lastPathComponent) dönüştürülemiyor", "Bu dosya türü desteklenmiyor") }
             return
         }
         let sources = urls.filter { FormatFamily(url: $0) == family }
-        let targets = family.targets(for: sources)
-        guard !targets.isEmpty else { return }
+        let front = family.targets(for: sources).map(WheelItem.format)
+        let back = FileTool.tools(for: family, count: sources.count).map(WheelItem.tool)
+        guard !front.isEmpty || !back.isEmpty else { return }
 
         onWillOpen?()
         model.sources = sources
-        model.targets = targets
+        model.front = front
+        model.back = back
+        model.isBack = front.isEmpty
+        model.flipAngle = 0
         model.family = family
         model.highlighted = nil
+        model.isDragging = dragging
 
         let panel = panel ?? makePanel()
         panel.setFrameOrigin(Self.origin(forMouse: NSEvent.mouseLocation))
         panel.makeKeyAndOrderFront(nil)
         isVisible = true
         startMonitoring()
+        if dragging { startDragTracking() }
         withAnimation(.spring(response: 0.26, dampingFraction: 0.74)) { model.isOpen = true }
     }
 
     private func makePanel() -> FormatWheelPanel {
         let panel = FormatWheelPanel(side: Self.side)
-        panel.contentView = NSHostingView(rootView: FormatWheelView(model: model))
+        let container = WheelDropView(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        let hosting = NSHostingView(rootView: FormatWheelView(model: model))
+        hosting.frame = container.bounds
+        hosting.autoresizingMask = [.width, .height]
+        container.addSubview(hosting)
+        container.onUpdate = { [weak self] in
+            guard let self, self.model.isDragging else { return false }
+            self.trackMouse()
+            return self.model.highlighted != nil
+        }
+        container.onDrop = { [weak self] in
+            guard let self, self.model.isDragging else { return }
+            self.didDrop = true
+            self.confirm()
+        }
+        panel.contentView = container
         self.panel = panel
         return panel
     }
@@ -159,7 +254,11 @@ final class FormatWheelController {
         if let outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in self?.close() }) {
             monitors.append(outside)
         }
-        let local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseDown, .keyDown]) { [weak self] event in
+        // Sürüklerken imleç panelin dışında olabilir; tekerlek olayı o zaman başka uygulamaya gider.
+        if let wheel = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] event in self?.scrolled(event) }) {
+            monitors.append(wheel)
+        }
+        let local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseDown, .keyDown, .scrollWheel]) { [weak self] event in
             guard let self else { return event }
             switch event.type {
             case .leftMouseDown:
@@ -168,6 +267,9 @@ final class FormatWheelController {
                 return nil
             case .keyDown:
                 return self.handleKey(event) ? nil : event
+            case .scrollWheel:
+                self.scrolled(event)
+                return nil
             default:
                 self.trackMouse()
                 return event
@@ -176,16 +278,37 @@ final class FormatWheelController {
         if let local { monitors.append(local) }
     }
 
+    /// Sürükleme oturumu fare olaylarını yuttuğu için imleç ve düğme durumu doğrudan okunur.
+    private func startDragTracking() {
+        didDrop = false
+        dragTimer?.invalidate()
+        dragTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.trackMouse()
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            self.dragTimer?.invalidate()
+            self.dragTimer = nil
+            // Bırakma olayı düğmeden biraz sonra gelir; o arada kapanırsa dosya boşa düşer.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                if !self.didDrop { self.close() }
+            }
+        }
+    }
+
     private func handleKey(_ event: NSEvent) -> Bool {
-        let count = model.targets.count
+        let count = model.items.count
         switch Int(event.keyCode) {
         case kVK_Escape:
             close()
         case kVK_Return, kVK_ANSI_KeypadEnter:
             confirm()
+        case kVK_Tab:
+            flip()
         case kVK_RightArrow, kVK_DownArrow:
+            guard count > 0 else { return true }
             highlight(((model.highlighted ?? -1) + 1) % count)
         case kVK_LeftArrow, kVK_UpArrow:
+            guard count > 0 else { return true }
             highlight(((model.highlighted ?? 0) - 1 + count) % count)
         default:
             return false
@@ -193,18 +316,49 @@ final class FormatWheelController {
         return true
     }
 
+    private func scrolled(_ event: NSEvent) {
+        guard isVisible, abs(event.scrollingDeltaY) + abs(event.scrollingDeltaX) > 0.5 else { return }
+        let now = Date()
+        defer { lastWheel = now }
+        guard now.timeIntervalSince(lastWheel) > Self.wheelQuiet else { return }
+        flip()
+    }
+
+    /// Kart gibi dikey eksende döner; yarıda, kenarı görünürken yüz değişir ki dilimler hep çizilen yüze ait olsun.
+    private func flip() {
+        guard model.canFlip, !isFlipping else { return }
+        isFlipping = true
+        withAnimation(.easeIn(duration: 0.1)) { model.flipAngle = 90 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { return }
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                self.model.isBack.toggle()
+                self.model.highlighted = nil
+                self.model.flipAngle = -90
+            }
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.12)) { self.model.flipAngle = 0 }
+                self.isFlipping = false
+                self.trackMouse()
+            }
+        }
+    }
+
     /// İmlecin çark merkezine göre yönü dilimi belirler; panelin dışına çıkmak seçimi bozmaz.
     private func trackMouse() {
-        guard let panel, isVisible else { return }
+        guard let panel, isVisible, !isFlipping, !model.items.isEmpty else { return }
         let mouse = NSEvent.mouseLocation
         let dx = mouse.x - panel.frame.midX
         let dy = mouse.y - panel.frame.midY
         guard hypot(dx, dy) > Self.deadZone else { return highlight(nil) }
-        let step = 2 * Double.pi / Double(model.targets.count)
+        let count = model.items.count
+        let step = 2 * Double.pi / Double(count)
         // İlk dilim tepede ortalanır; açı saat yönünde artar.
         let angle = atan2(Double(dx), Double(dy))
         let index = Int((angle / step).rounded())
-        highlight((index + model.targets.count) % model.targets.count)
+        highlight((index + count) % count)
     }
 
     private func highlight(_ index: Int?) {
@@ -216,17 +370,23 @@ final class FormatWheelController {
     }
 
     private func confirm() {
-        guard let index = model.highlighted else { return close() }
-        let format = model.targets[index]
+        guard let index = model.highlighted, model.items.indices.contains(index) else { return close() }
+        let item = model.items[index]
         let sources = model.sources
         let family = model.family
         close()
-        convert(sources, to: format, family: family)
+        switch item {
+        case .format(let format): convert(sources, to: format, family: family)
+        case .tool(let tool): run(tool, on: sources)
+        }
     }
 
     private func close() {
         guard isVisible else { return }
         isVisible = false
+        dragTimer?.invalidate()
+        dragTimer = nil
+        model.isDragging = false
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
         withAnimation(.easeOut(duration: 0.1)) { model.isOpen = false }
@@ -255,14 +415,44 @@ final class FormatWheelController {
                     failure = error
                 }
             }
+            ConversionHistory.shared.add(outputs)
             if let failure {
                 let done = outputs.isEmpty ? "" : "\(outputs.count) tanesi oldu · "
                 onNotice?("\(Self.describe(sources)) dönüştürülemedi", done + failure.localizedDescription)
-            } else if let first = outputs.first {
-                let folder = FileManager.default.displayName(atPath: first.deletingLastPathComponent().path)
-                onNotice?(outputs.count == 1 ? "\(first.lastPathComponent) hazır" : "\(outputs.count) \(format.title) dosyası hazır", folder)
+            } else if format == .ocr, let first = outputs.first {
+                let text = outputs.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n\n")
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                onNotice?("Metin panoya kopyalandı", outputs.count == 1 ? first.lastPathComponent : "\(outputs.count) TXT dosyası")
+            } else {
+                notifyDone(outputs, label: format.title)
             }
         }
+    }
+
+    private func run(_ tool: FileTool, on sources: [URL]) {
+        if tool == .crop {
+            CropController.shared.present(sources) { [weak self] outputs in
+                ConversionHistory.shared.add(outputs)
+                self?.notifyDone(outputs, label: "kırpılmış görsel")
+            }
+            return
+        }
+        Task { @MainActor in
+            do {
+                let outputs = try await FileToolRunner.run(tool, on: sources)
+                ConversionHistory.shared.add(outputs)
+                notifyDone(outputs, label: "dosya")
+            } catch {
+                onNotice?("\(tool.title): \(Self.describe(sources))", error.localizedDescription)
+            }
+        }
+    }
+
+    private func notifyDone(_ outputs: [URL], label: String) {
+        guard let first = outputs.first else { return }
+        let folder = FileManager.default.displayName(atPath: first.deletingLastPathComponent().path)
+        onNotice?(outputs.count == 1 ? "\(first.lastPathComponent) hazır" : "\(outputs.count) \(label) hazır", folder)
     }
 
     /// Her %10'da bir bildirir: bildirim kaybolmadan yenilenir, ama çentik sürekli titremez.
@@ -305,6 +495,7 @@ private struct FormatWheelView: View {
         case .audio: Color(red: 0.25, green: 0.85, blue: 0.62)
         case .document: Color(red: 0.32, green: 0.6, blue: 1)
         case .pdf: Color(red: 1, green: 0.62, blue: 0.22)
+        case .data: Color(red: 0.95, green: 0.8, blue: 0.25)
         case .download: Color(red: 1, green: 0.27, blue: 0.3)
         }
     }
@@ -316,10 +507,13 @@ private struct FormatWheelView: View {
                 colors: [.black.opacity(0.6), .black.opacity(0.45), .clear],
                 center: .center, startRadius: 120, endRadius: 230
             )
-            ForEach(Array(model.targets.enumerated()), id: \.element) { index, format in
-                slice(format, index: index)
+            ZStack {
+                ForEach(Array(model.items.enumerated()), id: \.element) { index, item in
+                    slice(item, index: index)
+                }
+                hub
             }
-            hub
+            .rotation3DEffect(.degrees(model.flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .scaleEffect(model.isOpen ? 1 : 0.72)
@@ -327,8 +521,8 @@ private struct FormatWheelView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private func slice(_ format: FileFormat, index: Int) -> some View {
-        let count = model.targets.count
+    private func slice(_ item: WheelItem, index: Int) -> some View {
+        let count = model.items.count
         let step = 360 / Double(count)
         let center = Double(index) * step
         let isSelected = model.highlighted == index
@@ -340,16 +534,21 @@ private struct FormatWheelView: View {
         let labelRadius = (Self.innerRadius + Self.outerRadius) / 2
         // Seçili dilim merkezden dışarı doğru bir adım atar.
         let push: CGFloat = isSelected ? 8 : 0
+        // Arka yüz biraz daha açık: hangi yüzde olunduğu bir bakışta anlaşılsın.
+        let idle = model.isBack ? Color(white: 0.16).opacity(0.86) : Color.black.opacity(0.78)
 
         return ZStack {
-            shape.fill(isSelected ? AnyShapeStyle(tint.opacity(0.92)) : AnyShapeStyle(Color.black.opacity(0.78)))
+            shape.fill(isSelected ? AnyShapeStyle(tint.opacity(0.92)) : AnyShapeStyle(idle))
             shape.stroke(Color.white.opacity(isSelected ? 0.75 : 0.12), lineWidth: isSelected ? 1.5 : 1)
             VStack(spacing: 5) {
-                Image(systemName: format.symbol)
+                Image(systemName: item.symbol)
                     .font(.system(size: isSelected ? 24 : 20, weight: .semibold))
                     .frame(height: 28)
-                Text(format.title)
+                Text(item.title)
                     .font(.system(size: isSelected ? 14 : 12, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: 82)
             }
             .foregroundStyle(.white.opacity(isSelected ? 1 : 0.72))
             .offset(x: labelRadius * sin(radians), y: -labelRadius * cos(radians))
@@ -376,24 +575,32 @@ private struct FormatWheelView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            if let index = model.highlighted, model.targets.indices.contains(index) {
-                let format = model.targets[index]
-                Text("→ \(format.title)")
+            if let index = model.highlighted, model.items.indices.contains(index) {
+                let item = model.items[index]
+                Text(model.isBack ? item.title : "→ \(item.title)")
                     .font(.system(size: 17, weight: .heavy, design: .rounded))
                     .foregroundStyle(tint)
-                Text(format.hint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(item.hint)
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(.white.opacity(0.65))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             } else {
-                Text("Bir dilim seç")
+                Text(model.isDragging ? "Bir dilime bırak" : "Bir dilim seç")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.85))
                 Text("Ortada bırakırsan vazgeçer")
                     .font(.system(size: 9))
                     .foregroundStyle(.white.opacity(0.5))
                     .multilineTextAlignment(.center)
+                if model.canFlip {
+                    Text(model.isBack ? "⇥ Biçimler" : "⇥ Araçlar")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(tint.opacity(0.9))
+                        .padding(.top, 1)
+                }
             }
         }
         .padding(.horizontal, 14)

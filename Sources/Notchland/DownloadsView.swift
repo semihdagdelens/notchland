@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Son indirilenler: en yenisi solda. Tıkla aç, sürükle başka yere bırak, sağ tıkla rafa ekle.
+/// Son indirilenler ve çarkla dönüştürülenler: en yenisi solda. Tıkla aç, sürükle başka yere bırak, sağ tıkla rafa ekle.
 struct DownloadsView: View {
     let state: NotchState
     let downloads: DownloadsStore
@@ -8,19 +8,29 @@ struct DownloadsView: View {
 
     /// Klavyeyle seçilen dosya; yoksa ilk dosya seçili sayılır.
     @State private var selection: DownloadsStore.Item.ID?
+    @State private var showsConversions = false
+
+    private var items: [DownloadsStore.Item] {
+        showsConversions ? ConversionHistory.shared.items : downloads.items
+    }
 
     private var selectedItem: DownloadsStore.Item? {
-        downloads.items.first { $0.id == selection } ?? downloads.items.first
+        items.first { $0.id == selection } ?? items.first
     }
 
     var body: some View {
         VStack(spacing: 4) {
             header
-            if downloads.items.isEmpty {
+            if items.isEmpty {
                 VStack(spacing: 6) {
-                    Image(systemName: downloads.isUnavailable ? "lock.fill" : "arrow.down.circle").font(.title3)
-                    Text(downloads.isUnavailable ? "İndirilenler klasörüne izin gerekli (Sistem Ayarları › Gizlilik)" : "İndirilenler boş")
-                        .font(.caption)
+                    if showsConversions {
+                        Image(systemName: "circle.dotted.circle").font(.title3)
+                        Text("Henüz dönüştürülen yok · Finder'dan ⌥ ile bir dosya sürükle").font(.caption)
+                    } else {
+                        Image(systemName: downloads.isUnavailable ? "lock.fill" : "arrow.down.circle").font(.title3)
+                        Text(downloads.isUnavailable ? "İndirilenler klasörüne izin gerekli (Sistem Ayarları › Gizlilik)" : "İndirilenler boş")
+                            .font(.caption)
+                    }
                 }
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -29,7 +39,7 @@ struct DownloadsView: View {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 6) {
-                            ForEach(downloads.items) { item in
+                            ForEach(items) { item in
                                 DownloadTile(
                                     state: state, downloads: downloads, shelf: shelf, item: item,
                                     // Ad ve tarih satırlarına kalan yükseklik kadar.
@@ -57,7 +67,7 @@ struct DownloadsView: View {
 
     /// Klavyeyle gezinme, dosyalardayken: ← → seçer, Return açar, ⌘C kopyalar.
     private func perform(_ command: NotchState.KeyCommand.Kind) {
-        let items = downloads.items
+        let items = items
         guard let current = selectedItem, let index = items.firstIndex(of: current) else { return }
         switch command {
         case .up, .down:
@@ -74,7 +84,8 @@ struct DownloadsView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("İndirilenler").font(.system(size: 13, weight: .bold))
+            modeButton("İndirilenler", isOn: !showsConversions, order: 0)
+            modeButton("Dönüştürülenler", isOn: showsConversions, order: 1)
             Spacer()
             Button {
                 downloads.revealFolder()
@@ -86,11 +97,28 @@ struct DownloadsView: View {
             }
             .buttonStyle(.plain)
             .help("Klasörü Finder'da aç")
-            .keyStop(state, .downloads, "folder", order: 0, outset: 0) {
+            .keyStop(state, .downloads, "folder", order: 2, outset: 0) {
                 state.onClose?()
                 downloads.revealFolder()
             }
         }
+    }
+}
+
+extension DownloadsView {
+    /// Başlıktaki iki liste arasında geçiş; seçili olan başlık gibi kalın görünür.
+    fileprivate func modeButton(_ title: String, isOn: Bool, order: Int) -> some View {
+        let select = {
+            showsConversions = order == 1
+            selection = nil
+        }
+        return Button(action: select) {
+            Text(title)
+                .font(.system(size: 13, weight: isOn ? .bold : .medium))
+                .foregroundStyle(isOn ? .primary : .secondary)
+        }
+        .buttonStyle(.plain)
+        .keyStop(state, .downloads, title, order: order, outset: 2, action: select)
     }
 }
 
@@ -149,6 +177,13 @@ private struct DownloadTile: View {
             Button("Rafa Ekle") { shelf.add(item.url) }
             if FormatFamily(url: item.url) != nil {
                 Button("Formatını Değiştir…") { state.onConvert?([item.url]) }
+            }
+            Menu("Birlikte Aç") {
+                ForEach(NSWorkspace.shared.urlsForApplications(toOpen: item.url), id: \.self) { app in
+                    Button(FileManager.default.displayName(atPath: app.path)) {
+                        NSWorkspace.shared.open([item.url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+                    }
+                }
             }
             Button("AirDrop ile Gönder") { Sharing.airDrop([item.url]) }
         }
