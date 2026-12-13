@@ -37,7 +37,7 @@ struct NotchView: View {
         if dictation.isActive { return NotchWindowController.dictationSize }
         if state.isExpanded { return NotchWindowController.expandedSize }
         var size = state.closedSize
-        let hasEars = (state.hud?.earWidth ?? 0) > 0 || showsLiveActivity
+        let hasEars = (state.hud?.earWidth ?? 0) > 0 || showsLiveActivity || showsDualPills
         // Yalın kapalı notch kıvrımlarıyla birlikte fiziksel notch'a sığar; macOS menüleri notch'un
         // kenarına kadar dizdiği için dışa taşan kıvrım son menünün üstüne binerdi.
         if !hasEars { size.width -= topRadius * 2 }
@@ -46,6 +46,7 @@ struct NotchView: View {
             size.height += hud.extraHeight
         }
         if showsLiveActivity { size.width += LiveActivity.earWidth(notchHeight: state.closedSize.height) * 2 }
+        if showsDualPills { size.width += DualPills.earWidth(notchHeight: state.closedSize.height) * 2 }
         // Üzerine gelince açılmadan önce hafifçe "nefes alır".
         if state.isHovering {
             size.width += 14
@@ -54,8 +55,16 @@ struct NotchView: View {
         return size
     }
 
-    /// Ekrana yapışan üst köşelerin dışa kıvrılma yarıçapı.
-    private var topRadius: CGFloat { isOpen ? 14 : 6 }
+    /// Ekrana yapışan üst köşelerin dışa (içbükey) kıvrılma yarıçapı: açıkken geniş, ekran çerçevesine eriyip karışır.
+    private var topRadius: CGFloat { isOpen ? 20 : 6 }
+
+    private var heightAnimation: Animation {
+        isOpen ? .spring(response: 0.5, dampingFraction: 0.64) : .spring(response: 0.4, dampingFraction: 0.92)
+    }
+
+    private var widthAnimation: Animation {
+        isOpen ? .spring(response: 0.52, dampingFraction: 0.78).delay(0.05) : .spring(response: 0.36, dampingFraction: 0.9)
+    }
     private var bottomRadius: CGFloat {
         if isOpen { return 28 }
         if let hud = state.hud, hud.extraHeight > 0 { return 20 }
@@ -63,8 +72,18 @@ struct NotchView: View {
     }
 
     private var showsLiveActivity: Bool {
-        LiveActivity.isShown(state: state, media: media, isDictating: dictation.isActive)
+        !showsDualPills && LiveActivity.isShown(state: state, media: media, isDictating: dictation.isActive)
     }
+
+    /// Spotify ve tarayıcı videosu birlikte açıkken (biri çalıyorsa) kapalı çentikte iki hap.
+    private var showsDualPills: Bool {
+        guard AppSettings.shared.liveActivity, !state.isExpanded, !dictation.isActive, dualSources.isDual,
+              dualSources.spotify?.isPlaying == true || dualSources.browser?.isPlaying == true else { return false }
+        if let hud = state.hud, !hud.usesBubble { return false }
+        return true
+    }
+
+    private let dualSources = DualSources.shared
 
     /// İçerik değiştiğinde (sekme, bırakma alanları) geçişi tetikleyen kimlik.
     private var contentID: String {
@@ -91,6 +110,11 @@ struct NotchView: View {
                 } else if !state.isExpanded, let hud = state.hud, !hud.usesBubble {
                     HUDContent(hud: hud, notchWidth: state.closedSize.width, notchHeight: state.closedSize.height)
                         .frame(height: state.closedSize.height + hud.extraHeight)
+                        .transition(.blurFade(scale: 0.9))
+                } else if showsDualPills {
+                    DualPills(sources: dualSources,
+                              browserArtwork: media.track.flatMap { MediaController.browserIDs.contains($0.bundleID ?? "") ? $0.artwork : nil },
+                              notchWidth: state.closedSize.width, notchHeight: state.closedSize.height)
                         .transition(.blurFade(scale: 0.9))
                 } else if showsLiveActivity, let track = media.track {
                     LiveActivityView(
@@ -151,9 +175,22 @@ struct NotchView: View {
                     .transition(.notchContent)
                 }
             }
-            .frame(width: size.width, height: size.height)
+            // Sıvı gibi aşağı çekilme: yükseklik hızlı ve esneyerek (hafif taşıp geri toplanır) uzar,
+            // genişlik biraz gecikmeyle yumuşakça yetişir; ilk anda şekil dar ve uzun bir damla gibi sarkar.
+            .frame(height: size.height)
+            .animation(heightAnimation, value: size.height)
+            // İçerik `size.width` içinde kalır; dıştaki `topRadius` şeritleri yalnızca içbükey kıvrım içindir.
+            .frame(width: size.width)
             .frame(width: size.width + topRadius * 2)
+            .animation(widthAnimation, value: size.width)
             .mask { shape }
+            .task {
+                // İki kaynak (Spotify + tarayıcı videosu) için yoklama; açık ana sayfada sık, kapalıyken seyrek.
+                while !Task.isCancelled {
+                    await dualSources.refresh()
+                    try? await Task.sleep(for: .seconds(state.isExpanded ? 2 : 4))
+                }
+            }
             .background {
                 shape
                     .fill(Color.black)
@@ -339,13 +376,31 @@ private struct HomeContent: View {
     let koci: Koci
     let battery: BatteryMonitor
     let calendar: CalendarService
+    private let dual = DualSources.shared
 
     var body: some View {
         HStack(spacing: 16) {
-            if let track = media.track, state.showLyrics {
+            if dual.isDual, !state.dualClassic, !state.showsSideColumn {
+                DualPlayerView(sources: dual,
+                               browserArtwork: media.track.flatMap { MediaController.browserIDs.contains($0.bundleID ?? "") ? $0.artwork : nil },
+                               browserID: dual.browserID,
+                               classicView: { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.dualClassic = true } },
+                               isDownloading: state.isDownloading,
+                               download: { format in
+                                   // İndirme, tarayıcı sekmesini başlığından bulur; ana oynatıcı başka kaynak olsa da çalışır.
+                                   let title = dual.browser?.title ?? ""
+                                   state.onDownloadTrack?(.init(title: title, artist: "", album: "", isPlaying: true, bundleID: dual.browserID,
+                                                                duration: 0, elapsed: 0, timestamp: .now, playbackRate: 1, artwork: nil), format)
+                               },
+                               cancelDownload: { state.onCancelDownload?() })
+            } else if let track = media.track, state.showsSideColumn {
                 NowPlayingView(track: track, media: media, state: state, lyrics: lyrics)
                     .frame(width: 250)
-                LyricsView(track: track, lyrics: lyrics, media: media)
+                if state.showQueue {
+                    SpotifyQueueView(track: track)
+                } else {
+                    LyricsView(track: track, lyrics: lyrics, media: media)
+                }
             } else if let track = media.track {
                 NowPlayingView(track: track, media: media, state: state, lyrics: lyrics)
             } else {
@@ -356,7 +411,12 @@ private struct HomeContent: View {
                 }
                 IdleGlance(state: state, media: media, calendar: calendar)
             }
-            if media.track == nil || !state.showLyrics {
+            if dual.isDual, !state.dualClassic, !state.showsSideColumn {
+                EmptyView()
+            } else if media.track != nil, !state.showsSideColumn, dual.isDual {
+                DualSourceStrip(sources: dual, browserID: dual.browserID, mainBundleID: media.track?.bundleID,
+                                showPlayers: { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.dualClassic = false } })
+            } else if media.track == nil || !state.showsSideColumn {
                 VStack(alignment: .trailing, spacing: 6) {
                     ClockView()
                     WeatherBadge(weather: weather)
@@ -376,6 +436,21 @@ private struct NowPlayingView: View {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.showLyrics.toggle() }
     }
 
+    private func toggleQueue() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.showQueue.toggle() }
+    }
+
+    /// Spotify bağlıysa ve çalan Spotify ise sıra düğmesi çıkar.
+    private var showsQueueButton: Bool {
+        SpotifyService.shared.isConnected && track.bundleID == SpotifyService.bundleID
+    }
+
+    /// Tarayıcıdan çalıyorsa ve yt-dlp kuruluysa MP3/MP4 düğmeleri çıkar; sözler açıkken sütun dar olduğundan gizlenir.
+    private var showsDownloadButtons: Bool {
+        !state.showsSideColumn && ExternalTool.ytDlp.path != nil
+            && MediaController.browserIDs.contains(track.bundleID ?? "")
+    }
+
     /// Sözler açıkken ve Türkçe değilken çeviri düğmesi görünür.
     private var showsTranslateButton: Bool {
         guard state.showLyrics, case .found = lyrics.state else { return false }
@@ -388,9 +463,10 @@ private struct NowPlayingView: View {
     var body: some View {
         HStack(spacing: 14) {
             // Sözler açıkken yan sütun dardır; kapak yalnızca tek başınayken panelle büyür.
-            let artwork = state.showLyrics ? 72 : max(72, NotchWindowController.expandedSize.height - 118)
+            let artwork = state.showsSideColumn ? 72 : max(72, NotchWindowController.expandedSize.height - 118)
             ArtworkView(track: track)
                 .frame(width: artwork, height: artwork)
+                .background { ArtworkGlow(color: media.artworkColor, isPlaying: track.isPlaying) }
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
@@ -407,10 +483,10 @@ private struct NowPlayingView: View {
                 }
                 Text(track.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 if track.duration > 0 {
-                    ProgressBar(track: track)
+                    ProgressBar(track: track, media: media)
                 }
                 // Sözler açıkken sütun dardır; geniş aralıkla düğmeler taşıp sözlerin üstüne biner.
-                HStack(spacing: state.showLyrics ? 12 : 22) {
+                HStack(spacing: state.showsSideColumn || (state.dualClassic && DualSources.shared.isDual) ? 12 : 22) {
                     MediaButton(symbol: "backward.fill") { media.previous() }
                         .keyStop(state, .home, "previous", order: 0) { media.previous() }
                     MediaButton(symbol: track.isPlaying ? "pause.fill" : "play.fill") { media.playPause() }
@@ -425,6 +501,16 @@ private struct NowPlayingView: View {
                     .buttonStyle(.plain)
                     .help("Şarkı sözleri")
                     .keyStop(state, .home, "lyrics", order: 3, action: toggleLyrics)
+                    if showsQueueButton {
+                        Button(action: toggleQueue) {
+                            Image(systemName: "list.bullet")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(state.showQueue ? Color.white : Color.white.opacity(0.4))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Çalma sırası")
+                        .keyStop(state, .home, "queue", order: 7, action: toggleQueue)
+                    }
                     if showsTranslateButton {
                         Button {
                             AppSettings.shared.translateLyrics.toggle()
@@ -438,10 +524,67 @@ private struct NowPlayingView: View {
                         .keyStop(state, .home, "translate", order: 4) { AppSettings.shared.translateLyrics.toggle() }
                         .transition(.opacity)
                     }
+                    if track.duration > 3 {
+                        Button { media.toggleLoop() } label: {
+                            Image(systemName: "repeat")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(media.isLooping ? Color.white : Color.white.opacity(0.4))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Döngü: bitince başa sar")
+                        .keyStop(state, .home, "loop", order: 8) { media.toggleLoop() }
+                    }
+                    // YouTube, TikTok, Instagram gibi tarayıcıda çalan videoyu tek tıkla indir.
+                    if showsDownloadButtons && state.isDownloading {
+                        Button { state.onCancelDownload?() } label: {
+                            Label("İptal", systemImage: "xmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Color.red.opacity(0.55), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help("İndirmeyi iptal et")
+                        .keyStop(state, .home, "downloadCancel", order: 5) { state.onCancelDownload?() }
+                    } else if showsDownloadButtons {
+                        ForEach([FileFormat.mp3, .mp4], id: \.self) { format in
+                            Button { state.onDownloadTrack?(track, format) } label: {
+                                Text(format.title)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(Color.white.opacity(0.14), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Bu videoyu \(format.title) olarak indir")
+                            .keyStop(state, .home, "download\(format.title)", order: format == .mp3 ? 5 : 6) {
+                                state.onDownloadTrack?(track, format)
+                            }
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+/// Kapağın arkasında kapak renginde yumuşak bir ışık; çalarken biraz daha parlak.
+private struct ArtworkGlow: View {
+    let color: NSColor?
+    let isPlaying: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14)
+            .fill(Color(nsColor: color.map(LiveActivity.barColor) ?? NSColor(srgbRed: 0.55, green: 0.5, blue: 1, alpha: 1)))
+            .padding(-3)
+            .blur(radius: 16)
+            .opacity(isPlaying ? 0.55 : 0.28)
+            .animation(.easeInOut(duration: 0.6), value: isPlaying)
+            .animation(.easeInOut(duration: 0.6), value: color)
+            .allowsHitTesting(false)
     }
 }
 
@@ -489,20 +632,38 @@ enum SourceAppIcon {
 
 private struct ProgressBar: View {
     let track: MediaController.Track
+    let media: MediaController
+    /// Sürüklerken gösterilen konum (0…1); bırakınca o saniyeye sarılır.
+    @State private var dragFraction: Double?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            let elapsed = track.elapsed(at: context.date)
+            let playing = min(1, track.elapsed(at: context.date) / max(track.duration, 1))
+            let fraction = dragFraction ?? playing
             HStack(spacing: 8) {
-                Text(Self.format(elapsed))
+                Text(Self.format(fraction * track.duration))
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.white.opacity(0.2))
                         Capsule().fill(Color.white)
-                            .frame(width: proxy.size.width * min(1, elapsed / track.duration))
+                            .frame(width: proxy.size.width * fraction)
                     }
+                    .frame(height: dragFraction == nil ? 4 : 6)
+                    .frame(maxHeight: .infinity)
+                    // İnce çubuğa tıklamak zor; dokunma alanı çubuktan yüksek tutulur.
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { dragFraction = min(1, max(0, $0.location.x / max(proxy.size.width, 1))) }
+                            .onEnded { value in
+                                let target = min(1, max(0, value.location.x / max(proxy.size.width, 1)))
+                                media.seek(to: target * track.duration)
+                                dragFraction = nil
+                            }
+                    )
+                    .animation(.easeOut(duration: 0.12), value: dragFraction == nil)
                 }
-                .frame(height: 4)
+                .frame(height: 14)
                 Text(Self.format(track.duration))
             }
             .font(.caption2.monospacedDigit())
@@ -563,15 +724,26 @@ struct NotchShape: Shape {
         let right = rect.maxX - t
         let b = min(bottomRadius, (rect.height - t), (right - left) / 2)
 
+        // Üst köşeler gerçek çeyrek daire (içbükey fileto): yay ekran kenarına teğet başlar,
+        // böylece panel çerçeveden ayrı bir kart gibi değil, ondan sarkıyormuş gibi durur.
+        let k: CGFloat = 0.5523
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addQuadCurve(to: CGPoint(x: left, y: rect.minY + t), control: CGPoint(x: left, y: rect.minY))
+        path.addCurve(
+            to: CGPoint(x: left, y: rect.minY + t),
+            control1: CGPoint(x: rect.minX + t * k, y: rect.minY),
+            control2: CGPoint(x: left, y: rect.minY + t - t * k)
+        )
         path.addLine(to: CGPoint(x: left, y: rect.maxY - b))
         path.addQuadCurve(to: CGPoint(x: left + b, y: rect.maxY), control: CGPoint(x: left, y: rect.maxY))
         path.addLine(to: CGPoint(x: right - b, y: rect.maxY))
         path.addQuadCurve(to: CGPoint(x: right, y: rect.maxY - b), control: CGPoint(x: right, y: rect.maxY))
         path.addLine(to: CGPoint(x: right, y: rect.minY + t))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: right, y: rect.minY))
+        path.addCurve(
+            to: CGPoint(x: rect.maxX, y: rect.minY),
+            control1: CGPoint(x: right, y: rect.minY + t - t * k),
+            control2: CGPoint(x: rect.maxX - t * k, y: rect.minY)
+        )
         path.closeSubpath()
         return path
     }

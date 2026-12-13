@@ -74,7 +74,7 @@ enum ArtworkPalette {
     }
 }
 
-/// Notch şeklinin üstüne, yukarıdan aşağı solan kapak rengi katmanı. Renk değişince yumuşakça geçer.
+/// Notch şeklinin üstüne, yukarıdan aşağı belirginleşen kapak rengi katmanı. Renk değişince yumuşakça geçer.
 /// Görünürlük, şekli açıp kapatan yayın kendisiyle ilerler: renk şekille birlikte gelir ve gider.
 struct ArtworkTint<S: Shape>: View {
     let color: NSColor?
@@ -97,9 +97,12 @@ struct ArtworkTint<S: Shape>: View {
                 shape
                     .fill(LinearGradient(
                         stops: [
-                            .init(color: tint.opacity(0.65), location: 0),
-                            .init(color: tint.opacity(0.3), location: 0.55),
-                            .init(color: tint.opacity(0.08), location: 1),
+                            // Üst şerit (gerçek notch'un hizası) siyah kalır: panel ekranın tepesinden
+                            // sarkıyormuş gibi durur, renk aşağı indikçe belirir.
+                            .init(color: tint.opacity(0), location: 0),
+                            .init(color: tint.opacity(0.05), location: 0.2),
+                            .init(color: tint.opacity(0.32), location: 0.65),
+                            .init(color: tint.opacity(0.5), location: 1),
                         ],
                         startPoint: .top, endPoint: .bottom
                     ))

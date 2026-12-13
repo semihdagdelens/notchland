@@ -3,6 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Komut satırı araçlarının 27.x SDK'sında SwiftUI makro eklentisi (@State…) yok; derleme "SwiftUIMacros not found"
+# ile düşer. O durumda en yeni 26.x SDK'sı kullanılır (SDKROOT elle verildiyse dokunulmaz).
+if [[ -z "${SDKROOT:-}" ]] && [[ "$(xcrun --show-sdk-version 2>/dev/null)" == 27* ]]; then
+    FALLBACK_SDK="$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.*.sdk 2>/dev/null | sort -V | tail -1)"
+    [[ -n "$FALLBACK_SDK" ]] && export SDKROOT="$FALLBACK_SDK"
+fi
+
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/Notchland"
 

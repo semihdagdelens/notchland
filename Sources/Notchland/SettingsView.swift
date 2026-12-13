@@ -14,9 +14,14 @@ final class SettingsWindowController {
             let hosting = NSHostingController(rootView: SettingsView(onWeatherChange: onWeatherChange))
             let window = NSWindow(contentViewController: hosting)
             window.title = "Notchland Ayarları"
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            // Başlık çubuğu saydam: sol üstteki düğmeler kenar çubuğunun üstünde durur.
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isMovableByWindowBackground = true
             window.isReleasedWhenClosed = false
-            window.setContentSize(NSSize(width: 520, height: 460))
+            window.setContentSize(NSSize(width: 860, height: 600))
+            window.minSize = NSSize(width: 760, height: 480)
             window.center()
             self.window = window
         }
@@ -26,27 +31,186 @@ final class SettingsWindowController {
     }
 }
 
+/// Kenar çubuğundaki sayfalar; `keywords` aramada başlıkla birlikte taranır.
+private enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, shortcuts, hud, music, spotify, calendar, dictation, wheel
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: "Genel"
+        case .shortcuts: "Kısayollar"
+        case .hud: "Göstergeler"
+        case .music: "Pano ve Müzik"
+        case .spotify: "Spotify"
+        case .calendar: "Takvim ve Hava"
+        case .dictation: "Dikte"
+        case .wheel: "Format çarkı"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .shortcuts: "keyboard.fill"
+        case .hud: "speaker.wave.2.fill"
+        case .music: "music.note"
+        case .spotify: "dot.radiowaves.left.and.right"
+        case .calendar: "calendar"
+        case .dictation: "mic.fill"
+        case .wheel: "circle.dotted.circle"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .general: .gray
+        case .shortcuts: .indigo
+        case .hud: .orange
+        case .music: .pink
+        case .spotify: .green
+        case .calendar: .red
+        case .dictation: .teal
+        case .wheel: .purple
+        }
+    }
+
+    var keywords: String {
+        switch self {
+        case .general: "oturum başlat açılma gecikmesi panel boyut sekme sıra titreşim koci klavye gezinme"
+        case .shortcuts: "kısayol tuş hotkey"
+        case .hud: "ses parlaklık pil şarj kulaklık bildirim ajan claude gösterge"
+        case .music: "pano geçmiş ekran görüntüsü müzik kapak ritim ışık wrapped şarkı sözleri çeviri"
+        case .spotify: "spotify sıra çalma listesi hesap bağla premium client id"
+        case .calendar: "takvim etkinlik hatırlatma hava durumu sıcaklık şehir"
+        case .dictation: "dikte sesle yazma yapıştır konuş"
+        case .wheel: "format çark dönüştür görsel kalite pdf ffmpeg yt-dlp"
+        }
+    }
+
+    func matches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return true }
+        return "\(title) \(keywords)".localizedCaseInsensitiveContains(query)
+    }
+
+    static let groups: [(title: String, pages: [SettingsPage])] = [
+        ("Genel", [.general, .shortcuts]),
+        ("Notch", [.hud, .music, .spotify, .calendar]),
+        ("Araçlar", [.dictation, .wheel]),
+    ]
+}
+
 struct SettingsView: View {
     let onWeatherChange: () -> Void
+    @State private var page: SettingsPage = .general
+    @State private var query = ""
 
     var body: some View {
-        TabView {
-            GeneralSettings()
-                .tabItem { Label("Genel", systemImage: "gearshape") }
-            HUDSettings()
-                .tabItem { Label("Göstergeler", systemImage: "speaker.wave.2") }
-            CalendarWeatherSettings(onWeatherChange: onWeatherChange)
-                .tabItem { Label("Takvim ve Hava", systemImage: "calendar") }
-            ClipboardMusicSettings()
-                .tabItem { Label("Pano ve Müzik", systemImage: "doc.on.clipboard") }
-            DictationSettings()
-                .tabItem { Label("Dikte", systemImage: "mic") }
-            FormatWheelSettings()
-                .tabItem { Label("Format çarkı", systemImage: "circle.dotted.circle") }
-            ShortcutSettings()
-                .tabItem { Label("Kısayollar", systemImage: "keyboard") }
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 250)
+                .background(.ultraThinMaterial)
+            Divider()
+            detail
         }
-        .frame(width: 600, height: 460)
+        .frame(minWidth: 760, minHeight: 480)
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Ayarlarda ara", text: $query)
+                    .textFieldStyle(.plain)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.top, 38)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    let visible = SettingsPage.groups.map { ($0.title, $0.pages.filter { $0.matches(query) }) }
+                        .filter { !$0.1.isEmpty }
+                    ForEach(visible, id: \.0) { group in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.0)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.leading, 8)
+                                .padding(.bottom, 2)
+                            ForEach(group.1) { row($0) }
+                        }
+                    }
+                    if visible.isEmpty {
+                        Text("Sonuç yok")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 20)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+    }
+
+    private func row(_ item: SettingsPage) -> some View {
+        let selected = item == page
+        return Button { page = item } label: {
+            HStack(spacing: 10) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .background(item.tint.gradient, in: RoundedRectangle(cornerRadius: 7))
+                Text(item.title)
+                    .font(.system(size: 13, weight: .medium))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .background(selected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(page.title)
+                .font(.system(size: 28, weight: .bold))
+                .padding(.horizontal, 28)
+                .padding(.top, 34)
+                .padding(.bottom, 6)
+            Group {
+                switch page {
+                case .general: GeneralSettings()
+                case .shortcuts: ShortcutSettings()
+                case .hud: HUDSettings()
+                case .music: ClipboardMusicSettings()
+                case .spotify: SpotifySettings()
+                case .calendar: CalendarWeatherSettings(onWeatherChange: onWeatherChange)
+                case .dictation: DictationSettings()
+                case .wheel: FormatWheelSettings()
+                }
+            }
+            // Kartlar sayfa zemininde yüzsün; sayfa içi `Form` kendi arka planını çizmesin.
+            .scrollContentBackground(.hidden)
+            .padding(.horizontal, 12)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -362,6 +526,51 @@ private struct ClipboardMusicSettings: View {
             } footer: {
                 Text("Sözler sesten önce geliyorsa eksiye, geride kalıyorsa artıya kaydır. Çeviri macOS'un cihaz içi çevirisiyle yapılır; dil paketi yoksa Dil ve Bölge ayarlarından indirilir.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct SpotifySettings: View {
+    @Bindable private var settings = AppSettings.shared
+    private var spotify: SpotifyService { .shared }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Durum") {
+                    Text(spotify.isConnected ? "Bağlı" : (spotify.isConnecting ? "Tarayıcıda onay bekleniyor…" : "Bağlı değil"))
+                        .foregroundStyle(spotify.isConnected ? .green : .secondary)
+                }
+                if !spotify.isConnected {
+                    if SpotifyService.builtInClientID.isEmpty {
+                        TextField("Client ID", text: $settings.spotifyClientID)
+                    }
+                    Button("Spotify'a bağlan") { spotify.connect() }
+                        .disabled(SpotifyService.clientID.isEmpty || spotify.isConnecting)
+                } else {
+                    Button("Bağlantıyı kes", role: .destructive) { spotify.disconnect() }
+                }
+                if let message = spotify.message {
+                    Text(message).font(.caption).foregroundStyle(.red)
+                }
+            } header: {
+                Text("Hesap")
+            } footer: {
+                Text("Bağlanınca Spotify çalarken ana sayfada bir sıra düğmesi çıkar: sıradaki parçalar listelenir, birine tıklayınca oraya atlanır. Çalma denetimi Spotify Premium ister. Şifren uygulamaya girilmez; erişim jetonu yalnızca bu Mac'teki Notchland klasöründe, sadece senin okuyabileceğin bir dosyada durur.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            if SpotifyService.builtInClientID.isEmpty {
+            Section {
+                Text("1. developer.spotify.com/dashboard adresinde bir uygulama oluştur.")
+                Text("2. Redirect URI olarak şunu ekle:")
+                Text(SpotifyService.redirectURI).textSelection(.enabled).font(.system(.caption, design: .monospaced))
+                Text("3. API olarak “Web API”yi seç, Client ID'yi yukarı yapıştır.")
+            } header: {
+                Text("Kurulum")
+            }
             }
         }
         .formStyle(.grouped)

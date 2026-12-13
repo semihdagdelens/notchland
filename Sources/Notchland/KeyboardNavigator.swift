@@ -103,6 +103,13 @@ final class KeyboardNavigator {
                 key == kVK_RightArrow ? media.next() : media.previous()
                 return true
             }
+            // ⇧← ⇧→: 10 sn geri/ileri sar.
+            if flags.contains(.shift) && !command && (key == kVK_LeftArrow || key == kVK_RightArrow),
+               let track = media.track, track.duration > 0 {
+                let target = track.elapsed(at: .now) + (key == kVK_RightArrow ? 10 : -10)
+                media.seek(to: min(max(0, target), max(0, track.duration - 1)))
+                return true
+            }
             if characters == "l" && flags.isDisjoint(with: [.command, .control, .option]) {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.showLyrics.toggle() }
                 return true

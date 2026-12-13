@@ -17,7 +17,7 @@ struct KeyStop {
 
     static func id(_ tab: NotchState.Tab, _ name: String) -> String { "\(tab).\(name)" }
     /// Uzun listenin durağı.
-    static func contentID(_ tab: NotchState.Tab) -> String { id(tab, "items") }
+    static func contentID(_ tab: NotchState.Tab, _ name: String = "items") -> String { id(tab, name) }
 }
 
 /// Görünen durakları görünümlerden `NotchState`'e taşır.
@@ -74,8 +74,9 @@ extension View {
     }
 
     /// Uzun listeyi, seçimi kendi yöneten tek durak olarak kaydeder (liste boşsa `isEnabled: false`).
-    func keyContent(_ tab: NotchState.Tab, row: Int, axis: Axis, isEnabled: Bool = true) -> some View {
-        let stop = KeyStop(id: KeyStop.contentID(tab), tab: tab, row: row, order: 0, contentAxis: axis)
+    /// Bir sekmede birden çok liste varsa her birine ayrı `name` ve `order` verilir.
+    func keyContent(_ tab: NotchState.Tab, row: Int, axis: Axis, name: String = "items", order: Int = 0, isEnabled: Bool = true) -> some View {
+        let stop = KeyStop(id: KeyStop.contentID(tab, name), tab: tab, row: row, order: order, contentAxis: axis)
         return transformPreference(KeyStopsKey.self) { if isEnabled { $0.stops.append(stop) } }
     }
 
@@ -83,7 +84,10 @@ extension View {
     func scrollsToKeyFocus(_ state: NotchState, _ proxy: ScrollViewProxy) -> some View {
         onChange(of: state.focusedKeyStop) { _, id in
             guard let id else { return }
-            withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
+            // Odak değişiminin yerleşimi bitince kaydır; aynı güncellemede çağrılınca hedef bulunamayabiliyor.
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
+            }
         }
     }
 }
@@ -101,6 +105,22 @@ extension NotchState {
         let rows = Set(stops.map(\.row)).sorted()
         guard let current = focusedStop, let index = rows.firstIndex(of: current.row) else {
             if offset > 0 { focusedKeyStop = stops.filter { $0.row == rows.first }.min { $0.order < $1.order }?.id }
+            return
+        }
+        // Notlar sekmesi iki bağımsız sütundur (hatırlatıcılar order 0, notlar order 1-2): ↓ ↑ bulunduğu sütunda
+        // kalır; yoksa satırlar ortak olduğundan ok önce yandaki sütunun öğelerine kayardı.
+        if tab == .notes {
+            let column = { (order: Int) in order == 0 ? 0 : 1 }
+            var next = index + offset
+            while rows.indices.contains(next) {
+                let candidates = stops.filter { $0.row == rows[next] && column($0.order) == column(current.order) }
+                if let match = candidates.min(by: { abs($0.order - current.order) < abs($1.order - current.order) }) {
+                    focusedKeyStop = match.id
+                    return
+                }
+                next += offset
+            }
+            if offset < 0 { focusedKeyStop = nil }
             return
         }
         let target = index + offset

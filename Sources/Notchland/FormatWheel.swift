@@ -398,6 +398,20 @@ final class FormatWheelController {
 
     // MARK: - Dönüştürme
 
+    /// Çark açılmadan, tek tıkla video bağlantısını indirir (ana sayfadaki MP3/MP4 düğmeleri).
+    func download(_ link: URL, as format: FileFormat) {
+        convert([link], to: format, family: .download)
+    }
+
+    /// Sürmekte olan indirmeler; yt-dlp süreci iptalde sonlandırılır.
+    private var downloadTasks: [UUID: Task<Void, Never>] = [:]
+    /// İndirme var/yok değişince (arayüzde iptal düğmesi için).
+    var onDownloadActive: ((Bool) -> Void)?
+
+    func cancelDownloads() {
+        downloadTasks.values.forEach { $0.cancel() }
+    }
+
     private func convert(_ sources: [URL], to format: FileFormat, family: FormatFamily) {
         // Video ve ses uzun sürebilir; çark onları beklemez, sonuç çentikte bildirilir.
         if family == .download {
@@ -405,7 +419,7 @@ final class FormatWheelController {
         } else if family == .video || family == .audio {
             onNotice?("\(format.title) hazırlanıyor…", Self.describe(sources))
         }
-        Task { @MainActor in
+        let task = Task { @MainActor in
             var outputs: [URL] = []
             var failure: Error?
             for source in sources {
@@ -416,7 +430,9 @@ final class FormatWheelController {
                 }
             }
             ConversionHistory.shared.add(outputs)
-            if let failure {
+            if failure is CancellationError {
+                onNotice?("İndirme iptal edildi", Self.describe(sources))
+            } else if let failure {
                 let done = outputs.isEmpty ? "" : "\(outputs.count) tanesi oldu · "
                 onNotice?("\(Self.describe(sources)) dönüştürülemedi", done + failure.localizedDescription)
             } else if format == .ocr, let first = outputs.first {
@@ -427,6 +443,15 @@ final class FormatWheelController {
             } else {
                 notifyDone(outputs, label: format.title)
             }
+        }
+        guard family == .download else { return }
+        let id = UUID()
+        downloadTasks[id] = task
+        onDownloadActive?(true)
+        Task { @MainActor [weak self] in
+            await task.value
+            self?.downloadTasks[id] = nil
+            self?.onDownloadActive?(!(self?.downloadTasks.isEmpty ?? true))
         }
     }
 
@@ -514,11 +539,29 @@ private struct FormatWheelView: View {
                 hub
             }
             .rotation3DEffect(.degrees(model.flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
+            // Çevrilmez: arka yüzün varlığını gösteren ipucu çarkın alt kenarında durur.
+            if model.canFlip {
+                flipHint.offset(y: Self.outerRadius + 17)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .scaleEffect(model.isOpen ? 1 : 0.72)
         .opacity(model.isOpen ? 1 : 0)
         .environment(\.colorScheme, .dark)
+    }
+
+    /// "Tab" tuşunun çarkı çevirdiğini söyler; aksi halde arka yüzdeki araçları kimse keşfetmiyordu.
+    private var flipHint: some View {
+        HStack(spacing: 7) {
+            KeyCap(text: "Tab ⇥")
+            Text(model.isBack ? "Biçimlere dön" : "Araçlar: kırp, döndür, PDF, ZIP…")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Color.black.opacity(0.82)))
+        .overlay(Capsule().strokeBorder(tint.opacity(0.55), lineWidth: 1))
     }
 
     private func slice(_ item: WheelItem, index: Int) -> some View {

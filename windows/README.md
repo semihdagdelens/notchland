@@ -13,14 +13,16 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 - Tam ekran video ya da oyunda ada gizlenir
 
 **Açık adada (sekmeler)**
-- **Ana sayfa**: Spotify, tarayıcıdaki YouTube, Medya Oynatıcı vb. için çalan şarkı, ilerleme ve kontroller; arka plan kapak rengine bürünür. Yanda saat, tarih, hava durumu ve pil.
+- **Ana sayfa**: Spotify ve tarayıcıdaki video birlikte çalarken sayfa ikiye bölünür: solda tarayıcı, sağda Spotify; her birinin kapağı, önceki/sonraki (videoda ±10 sn), döngüsü, SOLO'su (diğerini susturur) ve kendi ses çubuğu vardır. Kapalı adada da iki kapak halkası görünür. Spotify, tarayıcıdaki YouTube, Medya Oynatıcı vb. için çalan şarkı, ilerleme ve kontroller; arka plan kapak rengine bürünür, kapağın arkasında yumuşak bir ışık yanar. İlerleme çubuğuna tıklayıp sürükleyerek şarkıyı sarabilir, döngü düğmesiyle parçayı tekrarlatabilirsin. Yanda saat, tarih, hava durumu ve pil.
+- **MP3 / MP4 indirme**: tarayıcıda çalan YouTube, TikTok, Instagram vb. videonun yanındaki MP3 / MP4 düğmeleri yt-dlp ile İndirilenler'e indirir; sürerken düğmeler "İptal"e döner. Video adresi tarayıcı penceresinin adres çubuğundan okunur (Erişilebilirlik), bu yüzden video öndeki sekmede olmalı. `winget install yt-dlp.yt-dlp` gerekir.
+- **Spotify sırası**: Ayarlar › Spotify'dan hesabını bağla (tarayıcıda onay verirsin, şifre Notchland'e gelmez). Spotify çalarken ana sayfadaki sıra düğmesi sağ sütunu "Sırada" listesine çevirir; bir satıra tıklayınca oraya atlar. Çalma denetimi Spotify Premium ister. Jeton %APPDATA%\Notchland\spotify.json'da durur.
 - **Takvim**: haftalık şerit, hafta numarası, 5 günlük hava durumu. Şehir adına tıklayıp değiştirebilirsin.
 - **Pano**: metin, bağlantı, görsel ve dosya geçmişi. Karta tıklayınca öndeki uygulamaya yapıştırır. Şifre yöneticilerinin geçmişe alınmasın diye işaretlediği kopyalar kaydedilmez.
 - **Raf**: adaya sürüklenen dosyalar burada bekler; tek tek ya da "Hepsini sürükle" ile istediğin yere bırakırsın. Dosyalar kopyalanmaz, yalnızca yolları tutulur.
 - **İndirilenler**: son indirilen dosyalar; çift tıkla aç, sürükleyip bırak.
 - **Sistem**: işlemci, bellek, ağ ve disk, küçük grafiklerle.
 - **Notlar**: hızlı notlar (Enter ekler, çift tık düzenler).
-- **Ayarlar**: müzik çalarken kapağı gösterme, tam ekranda gizleme, Windows açılınca başlatma, panel boyutu, hava durumu şehri; sekmelerin sırası ve gizlenmesi; her kısayolu değiştirme ya da kapatma; format çarkı ayarları.
+- **Ayarlar**: solda sayfa listesi (Genel, Spotify, Sekmeler, Kısayollar, Format çarkı), sağda seçilen sayfa; müzik çalarken kapağı gösterme, tam ekranda gizleme, Windows açılınca başlatma, panel boyutu, hava durumu şehri; sekmelerin sırası ve gizlenmesi; her kısayolu değiştirme ya da kapatma; format çarkı ayarları.
 - **Hesap makinesi**: Mac'teki gibi solda geçmiş, ifade ve sonuç, sağda tuş takımı. Klavyeyle de yazılır (rakamlar, + - * / %, parantez, Enter, Sil; Esc temizler). Sonuca tıklayınca kopyalanır, geçmişteki sonuca tıklayınca ifadeye alınır.
 
 **Format çarkı**
@@ -44,6 +46,7 @@ Hepsi Ayarlar › Kısayollar'dan değiştirilebilir ya da kapatılabilir. **Ctr
 | ↓ ↑ | Sayfa içinde satır satır gez; ← → satır içinde, satırın ucunda sekme değişir |
 | Enter / Delete | Seçileni aç ya da çalıştır / sil |
 | Boşluk | Ana sayfada oynat / duraklat |
+| ⇧ ← / ⇧ → | Ana sayfada şarkıyı 10 sn geri / ileri sar |
 | Esc | Seçimi bırak, sonra kapat |
 
 Takvim'in kısayolu Mac'teki gibi T değil C: Türkçe klavyede Ctrl+Alt+T (AltGr+T) ₺ yazar.

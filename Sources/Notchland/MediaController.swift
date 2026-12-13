@@ -44,6 +44,8 @@ final class MediaController {
             // Çalan uygulama kapanınca son parça boş notch'ta "kaldığın yerden" diye gösterilir.
             if track == nil, let oldValue { lastTrack = oldValue }
             if track?.title != oldValue?.title || track?.artist != oldValue?.artist {
+                // Döngü yalnızca açıldığı parça içindir; sıradaki videoya geçilince kapanır.
+                if isLooping { isLooping = false }
                 onTrackChange?(track)
             }
         }
@@ -122,6 +124,30 @@ final class MediaController {
             stdinPipe = stdin
         } catch {
             NSLog("[Notchland] Medya akışı başlatılamadı: \(error.localizedDescription)")
+        }
+    }
+
+    /// Çalan parça bitince başa sarılır (YouTube, TikTok, Spotify… hepsinde; konum MediaRemote ile aranır).
+    private(set) var isLooping = false {
+        didSet { updateLoopTimer() }
+    }
+    @ObservationIgnored private var loopTimer: Timer?
+    @ObservationIgnored private var lastLoopSeek = Date.distantPast
+
+    func toggleLoop() { isLooping.toggle() }
+
+    /// Bitişe ~0,6 sn kalınca başa sarar: sarma komutunun gecikmesi payı, YouTube'un otomatik oynatma ile
+    /// sıradaki videoya atlamasını da önler. Süresi bilinmeyen (canlı) yayınlarda çalışmaz.
+    private func updateLoopTimer() {
+        loopTimer?.invalidate()
+        loopTimer = nil
+        guard isLooping else { return }
+        loopTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            guard let self, let track = self.track, track.isPlaying, track.duration > 3 else { return }
+            let remaining = track.duration - track.elapsed(at: .now)
+            guard remaining < 0.6, Date().timeIntervalSince(self.lastLoopSeek) > 2 else { return }
+            self.lastLoopSeek = Date()
+            self.seek(to: 0)
         }
     }
 

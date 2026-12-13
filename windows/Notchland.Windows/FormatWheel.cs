@@ -318,6 +318,30 @@ sealed class FormatWheel : Window
 
     // MARK: - Dönüştürme
 
+    System.Threading.CancellationTokenSource? downloadCts;
+    System.Threading.CancellationToken activeToken;
+    /// Ana sayfadaki MP3/MP4 düğmeleri indirme sürerken "İptal"e döner.
+    public bool IsDownloading => downloadCts != null;
+    public event Action? DownloadStateChanged;
+
+    /// Çarkı açmadan doğrudan bir video bağlantısı indirir (ana sayfadaki MP3/MP4 düğmeleri).
+    public async void Download(string link, FileFormat format)
+    {
+        if (downloadCts != null) return;
+        downloadCts = new();
+        activeToken = downloadCts.Token;
+        DownloadStateChanged?.Invoke();
+        try { await ConvertAsync(new List<string> { link }, format, FormatFamily.Download); }
+        finally
+        {
+            downloadCts = null;
+            activeToken = default;
+            DownloadStateChanged?.Invoke();
+        }
+    }
+
+    public void CancelDownload() => downloadCts?.Cancel();
+
     async Task ConvertAsync(List<string> list, FileFormat format, FormatFamily fam)
     {
         // Video ve ses uzun sürebilir; çark onları beklemez, sonuç adada bildirilir.
@@ -338,7 +362,12 @@ sealed class FormatWheel : Window
         }
         foreach (var s in list)
         {
-            try { outputs.AddRange(await FormatConverter.ConvertAsync(s, format, Progress)); }
+            try { outputs.AddRange(await FormatConverter.ConvertAsync(s, format, Progress, activeToken)); }
+            catch (OperationCanceledException)
+            {
+                island.Notify("İndirme iptal edildi", Describe(list));
+                return;
+            }
             catch (Exception ex) { failure = ex; if (ex is not ConversionException) Program.Log(ex); }
         }
         island.History.Add(outputs);

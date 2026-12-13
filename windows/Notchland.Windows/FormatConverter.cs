@@ -61,10 +61,10 @@ static class FormatConverter
 
     static bool fontsReady;
 
-    public static async Task<List<string>> ConvertAsync(string source, FileFormat format, Action<string, int>? progress = null)
+    public static async Task<List<string>> ConvertAsync(string source, FileFormat format, Action<string, int>? progress = null, System.Threading.CancellationToken ct = default)
     {
         var family = Families.Of(source) ?? throw new ConversionException("Bu dosya türü desteklenmiyor");
-        if (family == FormatFamily.Download) return new() { await DownloadAsync(source, format, progress) };
+        if (family == FormatFamily.Download) return new() { await DownloadAsync(source, format, progress, ct) };
 
         var dir = OutputDirectory(source);
         var name = Path.GetFileNameWithoutExtension(source);
@@ -592,7 +592,7 @@ static class FormatConverter
         }
     }
 
-    public static async Task<(int Code, string Out, string Err)> RunProcess(string exe, IEnumerable<string> args, Action<string>? onLine = null)
+    public static async Task<(int Code, string Out, string Err)> RunProcess(string exe, IEnumerable<string> args, Action<string>? onLine = null, System.Threading.CancellationToken ct = default)
     {
         var psi = new ProcessStartInfo(exe)
         {
@@ -612,7 +612,10 @@ static class FormatConverter
         p.ErrorDataReceived += (_, e) => { if (e.Data != null) error.AppendLine(e.Data); };
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
+        /// İptalde işlem ağacıyla birlikte öldürülür (yt-dlp ffmpeg'i alt süreç olarak çalıştırır).
+        using var registration = ct.Register(() => { try { p.Kill(true); } catch { } });
         await p.WaitForExitAsync();
+        ct.ThrowIfCancellationRequested();
         return (p.ExitCode, output.ToString(), error.ToString());
     }
 
@@ -622,7 +625,7 @@ static class FormatConverter
 
     /// H.264 öncelikli seçilir ki dosya her oynatıcıda açılsın. Yarım parçalar geçici klasörde durur;
     /// İndirilenler'e yalnızca bitmiş dosya düşer.
-    static async Task<string> DownloadAsync(string link, FileFormat format, Action<string, int>? progress)
+    static async Task<string> DownloadAsync(string link, FileFormat format, Action<string, int>? progress, System.Threading.CancellationToken ct)
     {
         var tool = ExternalTool.YtDlp ?? throw new ConversionException("yt-dlp kurulu değil (winget install yt-dlp.yt-dlp)");
         var partial = Path.Combine(Path.GetTempPath(), "NotchlandDownloads");
@@ -654,7 +657,7 @@ static class FormatConverter
                     progress?.Invoke(format == FileFormat.Mp4 && parts[1] == "none" ? "Ses" : format.Title(), (int)pct);
             }
             else if (line.Length > 0) last = line;
-        });
+        }, ct);
         if (code != 0 || !File.Exists(last)) throw new ConversionException("Bu bağlantı indirilemedi");
         return last;
     }

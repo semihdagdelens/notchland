@@ -125,34 +125,60 @@ struct ShortcutsView: View {
         return rows
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Kısayollar").font(.system(size: 13, weight: .bold))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 2) {
-                ForEach(rows) { row in
-                    HStack(spacing: 6) {
-                        Image(systemName: row.symbol)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .frame(width: 14)
-                        Text(row.title)
-                            .font(.system(size: 11, weight: .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        Spacer(minLength: 2)
-                        KeyCap(text: row.keys)
-                    }
-                    .frame(height: 16)
+    /// Notch açıkken çalışan tuşlar. Burada gösterilmezse kimse bulamaz (ör. ⇧→ ile sarma).
+    private static let panelRows: [Row] = [
+        Row(id: "p.tabs", title: "Sekme değiştir", symbol: "arrow.left.arrow.right", keys: "← →  ya da  Tab"),
+        Row(id: "p.jump", title: "Sekmeye atla", symbol: "number", keys: "⌘1…9"),
+        Row(id: "p.down", title: "Sayfadaki düğmelere in", symbol: "arrow.down.to.line", keys: "↓ ↑"),
+        Row(id: "p.enter", title: "Seçileni çalıştır", symbol: "return", keys: "Return"),
+        Row(id: "p.close", title: "Kapat", symbol: "xmark", keys: "Esc"),
+        Row(id: "p.play", title: "Oynat / duraklat", symbol: "playpause.fill", keys: "Space"),
+        Row(id: "p.track", title: "Önceki / sonraki parça", symbol: "backward.end.fill", keys: "⌘← ⌘→"),
+        Row(id: "p.seek", title: "10 sn geri / ileri sar", symbol: "gobackward.10", keys: "⇧← ⇧→"),
+        Row(id: "p.lyrics", title: "Şarkı sözleri", symbol: "quote.bubble.fill", keys: "L"),
+        Row(id: "p.translate", title: "Sözlerin çevirisi", symbol: "translate", keys: "T"),
+        Row(id: "p.copy", title: "Kopyala (pano, raf…)", symbol: "doc.on.doc", keys: "⌘C"),
+        Row(id: "p.delete", title: "Sil (pano, raf)", symbol: "trash", keys: "⌫"),
+        Row(id: "p.wheel", title: "Format çarkı: arka yüz", symbol: "circle.dotted.circle", keys: "Tab"),
+    ]
+
+    private func grid(_ rows: [Row]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 2) {
+            ForEach(rows) { row in
+                HStack(spacing: 6) {
+                    Image(systemName: row.symbol)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .frame(width: 14)
+                    Text(row.title)
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 2)
+                    KeyCap(text: row.keys)
                 }
+                .frame(height: 16)
             }
-            Spacer(minLength: 0)
-            Text("Aynı kısayol kapatır · ← → sekme değiştirir · ↓ sayfadaki düğmelere iner · Esc kapatır · Format çarkının kısayolunu basılı tut, dilime kaydır, bırak")
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var body: some View {
+        // Panel en küçük boyutta iki bölümü birden sığdırmaz; aşağı kaydırılır.
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Genel kısayollar").font(.system(size: 13, weight: .bold))
+                grid(rows)
+                Text("Notch açıkken").font(.system(size: 13, weight: .bold)).padding(.top, 6)
+                grid(Self.panelRows)
+                Text("Aynı kısayol kapatır · Format çarkının kısayolunu basılı tut, dilime kaydır, bırak")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
