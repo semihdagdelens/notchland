@@ -731,10 +731,10 @@ sealed class IslandWindow : Window
     void OnDualChanged()
     {
         static Brush Cover(DualSources.Source? s) => s?.Art == null ? UI.Card : new ImageBrush(s.Art) { Stretch = Stretch.UniformToFill };
-        dualLeft.Background = Cover(Dual.Browser);
-        dualRight.Background = Cover(Dual.Spotify);
-        dualLeft.Opacity = Dual.Browser?.IsPlaying == true ? 1 : 0.55;
-        dualRight.Opacity = Dual.Spotify?.IsPlaying == true ? 1 : 0.55;
+        dualLeft.Background = Cover(Dual.Left);
+        dualRight.Background = Cover(Dual.Right);
+        dualLeft.Opacity = Dual.Left?.IsPlaying == true ? 1 : 0.55;
+        dualRight.Opacity = Dual.Right?.IsPlaying == true ? 1 : 0.55;
         if (!expanded) ShowCollapsedState();
     }
 

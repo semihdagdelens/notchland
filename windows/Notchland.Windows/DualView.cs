@@ -6,7 +6,7 @@ using System.Windows.Media;
 
 namespace Notchland;
 
-/// Spotify ve tarayıcı videosu birlikte çalarken ana sayfanın tamamı: solda tarayıcı, sağda Spotify.
+/// İki kaynak birlikte çalarken ana sayfanın tamamı: solda tarayıcı, sağda Spotify (ya da ikinci tarayıcı).
 /// Her birinin kapağı, kontrolleri, döngüsü, SOLO'su ve kendi ses çubuğu var (Mac'teki iki oynatıcı görünümü).
 sealed class DualView : Grid
 {
@@ -19,8 +19,8 @@ sealed class DualView : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = UI.Star() });
         ColumnDefinitions.Add(new ColumnDefinition { Width = UI.Px(21) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = UI.Star() });
-        panes[1] = new Pane(window, dual, 1, "TARAYICI", UI.Red);
-        panes[0] = new Pane(window, dual, 0, "SPOTIFY", UI.Green);
+        panes[1] = new Pane(window, dual, 1, UI.Red);
+        panes[0] = new Pane(window, dual, 0, UI.Green);
         Children.Add(panes[1].Root.At(0, 0));
         Children.Add(new Border { Width = 1, Background = UI.Card, Margin = new Thickness(10, 6, 10, 6) }.At(0, 1));
         Children.Add(panes[0].Root.At(0, 2));
@@ -46,11 +46,14 @@ sealed class DualView : Grid
         readonly int side;
         readonly Brush color;
         readonly Border art, dot, loopButton, soloButton, playButton, fill, volTrack, volFill;
+        readonly TextBlock headerLabel = UI.Text("", 11, UI.Dim, FontWeights.SemiBold);
+        readonly StackPanel downloads;
+        readonly FrameworkElement[] browserButtons, spotifyButtons;
         readonly TextBlock title, artist, playGlyph, loopGlyph, soloText, volText, time;
         readonly Border progressFill, progressTrack;
         bool dragging;
 
-        public Pane(IslandWindow window, DualSources dual, int side, string label, Brush color)
+        public Pane(IslandWindow window, DualSources dual, int side, Brush color)
         {
             this.dual = dual;
             this.side = side;
@@ -58,14 +61,11 @@ sealed class DualView : Grid
             dot = new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = UI.Faint, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
             var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             header.Children.Add(dot);
-            header.Children.Add(UI.Text(label, 11, UI.Dim, FontWeights.SemiBold));
-            // Tarayıcı videosu MP3/MP4 olarak indirilebilir; Spotify'dan indirilemez.
-            if (side == 1)
-            {
-                var downloads = DownloadRow.Create(window, () => dual.Browser?.Title ?? "");
-                downloads.Margin = new Thickness(10, 0, 0, 0);
-                header.Children.Add(downloads);
-            }
+            header.Children.Add(headerLabel);
+            // Tarayıcı videosu MP3/MP4 olarak indirilebilir; Spotify'dan indirilemez (Update'te gizlenir).
+            downloads = DownloadRow.Create(window, () => dual.Get(side)?.Title ?? "");
+            downloads.Margin = new Thickness(10, 0, 0, 0);
+            header.Children.Add(downloads);
 
             art = new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(10), Background = UI.Card };
             title = UI.Text("", 15, UI.Fg, FontWeights.SemiBold);
@@ -98,19 +98,17 @@ sealed class DualView : Grid
             soloButton = UI.Clickable(soloText, () => dual.ToggleSolo(side), UI.Card, 8, new Thickness(8, 3, 8, 3), "Yalnızca bunu dinle, diğerini sustur");
 
             var controls = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
-            // Tarayıcıda önceki/sonraki yok: 10 sn geri/ileri sarılır.
-            if (side == 1)
-            {
-                controls.Children.Add(Seek("−10", -10));
-                controls.Children.Add(playButton);
-                controls.Children.Add(Seek("+10", 10));
-            }
-            else
-            {
-                controls.Children.Add(UI.IconButton(UI.G.Prev, () => dual.Skip(side, false), 15, "Önceki"));
-                controls.Children.Add(playButton);
-                controls.Children.Add(UI.IconButton(UI.G.Next, () => dual.Skip(side, true), 15, "Sonraki"));
-            }
+            // Tarayıcıda önceki/sonraki yok: 10 sn geri/ileri sarılır. İkisi de kurulur, Update uygun olanı gösterir.
+            var back = Seek("−10", -10); var fwd = Seek("+10", 10);
+            var prev = UI.IconButton(UI.G.Prev, () => dual.Skip(side, false), 15, "Önceki");
+            var next = UI.IconButton(UI.G.Next, () => dual.Skip(side, true), 15, "Sonraki");
+            browserButtons = new FrameworkElement[] { back, fwd };
+            spotifyButtons = new FrameworkElement[] { prev, next };
+            controls.Children.Add(back);
+            controls.Children.Add(prev);
+            controls.Children.Add(playButton);
+            controls.Children.Add(next);
+            controls.Children.Add(fwd);
             controls.Children.Add(loopButton);
             controls.Children.Add(new Border { Width = 10 });
             controls.Children.Add(soloButton);
@@ -158,6 +156,10 @@ sealed class DualView : Grid
             var s = dual.Get(side);
             Root.Visibility = s == null ? Visibility.Hidden : Visibility.Visible;
             if (s == null) return;
+            headerLabel.Text = s.Label.ToUpperInvariant();
+            downloads.Visibility = s.IsSpotify ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var e in browserButtons) e.Visibility = s.IsSpotify ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var e in spotifyButtons) e.Visibility = s.IsSpotify ? Visibility.Visible : Visibility.Collapsed;
             title.Text = s.Title;
             artist.Text = s.Artist;
             art.Background = s.Art == null ? UI.Card : new ImageBrush(s.Art) { Stretch = Stretch.UniformToFill };
