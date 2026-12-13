@@ -65,6 +65,7 @@ private struct RemindersColumn: View {
     let reminders: RemindersService
 
     @State private var draft = ""
+    @State private var selection: RemindersService.Item.ID?
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -92,19 +93,29 @@ private struct RemindersColumn: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } else {
+                    // Pano'daki gibi: liste tek bir klavye durağıdır, seçimi ve kaydırmayı kendisi yürütür.
                     ScrollViewReader { proxy in
                         ScrollView(.vertical, showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                ForEach(Array(reminders.items.enumerated()), id: \.element.id) { index, item in
+                            LazyVStack(alignment: .leading, spacing: 5) {
+                                ForEach(reminders.items, id: \.id) { item in
                                     ReminderRow(item: item) { reminders.toggle(item) }
-                                        .keyStop(state, .notes, "reminder\(item.id)", row: NotesKeyRow.items + index, order: 0, outset: 0) {
-                                            reminders.toggle(item)
+                                        .overlay {
+                                            if isFocusedList && item.id == selectedItem?.id {
+                                                RoundedRectangle(cornerRadius: 6)
+                                                    .strokeBorder(Color.white.opacity(0.5), lineWidth: 1)
+                                                    .allowsHitTesting(false)
+                                            }
                                         }
+                                        .id(item.id)
                                 }
                             }
                         }
-                        .scrollsToKeyFocus(state, proxy)
+                        .onChange(of: selection) { _, id in
+                            guard let id else { return }
+                            withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+                        }
                     }
+                    .keyContent(.notes, row: NotesKeyRow.items, axis: .vertical, name: "reminders", order: 0)
                 }
                 TextField("Yeni hatırlatıcı", text: $draft)
                     .textFieldStyle(.plain)
@@ -126,6 +137,34 @@ private struct RemindersColumn: View {
             }
         }
         .onChange(of: isFocused) { _, focused in state.isEditingText = focused }
+        .onChange(of: state.keyCommand) { _, command in
+            if let command, isFocusedList { perform(command.kind) }
+        }
+    }
+
+    private var isFocusedList: Bool { state.isKeyFocused(KeyStop.contentID(.notes, "reminders")) }
+
+    /// Klavyeyle seçilen hatırlatıcı; yoksa ilki seçili sayılır.
+    private var selectedItem: RemindersService.Item? {
+        reminders.items.first { $0.id == selection } ?? reminders.items.first
+    }
+
+    /// ↑ ↓ seçer (listenin başında ↑ üstteki düğmelere çıkar), Return tamamlar/geri alır.
+    private func perform(_ command: NotchState.KeyCommand.Kind) {
+        let items = reminders.items
+        guard let current = selectedItem, let index = items.firstIndex(where: { $0.id == current.id }) else { return }
+        switch command {
+        case .up, .down:
+            if command == .up && index == 0 {
+                state.moveKeyFocus(rowBy: -1)
+                return
+            }
+            selection = items[min(max(index + (command == .down ? 1 : -1), 0), items.count - 1)].id
+        case .enter:
+            reminders.toggle(current)
+        case .copy, .delete:
+            break
+        }
     }
 }
 
@@ -178,6 +217,7 @@ private struct NotesColumn: View {
     /// Düzenlenen not: `.some(nil)` yeni not, `.some(id)` mevcut not.
     @State private var editing: String?? = nil
     @State private var draft = ""
+    @State private var selection: String?
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -212,26 +252,62 @@ private struct NotesColumn: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(Array(notes.notes.enumerated()), id: \.element.id) { index, note in
+                        LazyVStack(alignment: .leading, spacing: 6) {
+                            ForEach(notes.notes, id: \.id) { note in
                                 NoteRow(note: note)
+                                    .overlay {
+                                        if isFocusedList && note.id == selectedNote?.id {
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .strokeBorder(Color.white.opacity(0.5), lineWidth: 1)
+                                                .allowsHitTesting(false)
+                                        }
+                                    }
                                     .contentShape(Rectangle())
                                     .onTapGesture { begin(note.id, text: note.text) }
                                     .contextMenu {
                                         Button("Notlar'da Aç") { notes.open(id: note.id) }
                                         Button("Sil", role: .destructive) { notes.delete(id: note.id) }
                                     }
-                                    .keyStop(state, .notes, "note\(note.id)", row: NotesKeyRow.items + index, order: 1, outset: 0) {
-                                        begin(note.id, text: note.text)
-                                    }
+                                    .id(note.id)
                             }
                         }
                     }
-                    .scrollsToKeyFocus(state, proxy)
+                    .onChange(of: selection) { _, id in
+                        guard let id else { return }
+                        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+                    }
                 }
+                .keyContent(.notes, row: NotesKeyRow.items, axis: .vertical, name: "notes", order: 1)
             }
         }
         .onChange(of: isFocused) { _, focused in state.isEditingText = focused }
+        .onChange(of: state.keyCommand) { _, command in
+            if let command, isFocusedList { perform(command.kind) }
+        }
+    }
+
+    private var isFocusedList: Bool { state.isKeyFocused(KeyStop.contentID(.notes, "notes")) }
+
+    private var selectedNote: NotesService.Note? {
+        notes.notes.first { $0.id == selection } ?? notes.notes.first
+    }
+
+    /// ↑ ↓ seçer (listenin başında ↑ üstteki düğmelere çıkar), Return düzenlemeyi açar.
+    private func perform(_ command: NotchState.KeyCommand.Kind) {
+        let list = notes.notes
+        guard let current = selectedNote, let index = list.firstIndex(where: { $0.id == current.id }) else { return }
+        switch command {
+        case .up, .down:
+            if command == .up && index == 0 {
+                state.moveKeyFocus(rowBy: -1)
+                return
+            }
+            selection = list[min(max(index + (command == .down ? 1 : -1), 0), list.count - 1)].id
+        case .enter:
+            begin(current.id, text: current.text)
+        case .copy, .delete:
+            break
+        }
     }
 
     private func editor(for id: String?) -> some View {
