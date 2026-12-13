@@ -27,7 +27,7 @@ sealed class IslandWindow : Window
     public SystemStats Stats { get; } = new();
     public NotesStore Notes { get; } = new();
     public ConversionHistory History { get; } = new();
-    public FormatWheel Wheel { get; }
+    public FormatWheel? Wheel { get; private set; }
     public HotkeyManager? Hotkeys { get; private set; }
 
     const double WindowWidth = 960, WindowHeight = 420;

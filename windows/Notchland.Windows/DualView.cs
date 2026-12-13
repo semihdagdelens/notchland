@@ -198,9 +198,9 @@ static class DownloadRow
         void Paint()
         {
             row.Children.Clear();
-            if (w.Wheel.IsDownloading)
+            if (w.Wheel?.IsDownloading == true)
             {
-                var cancel = UI.Pill("İptal", () => w.Wheel.CancelDownload(), UI.G.Close);
+                var cancel = UI.Pill("İptal", () => w.Wheel?.CancelDownload(), UI.G.Close);
                 cancel.ToolTip = "İndirmeyi iptal et";
                 row.Children.Add(cancel);
                 return;
@@ -214,7 +214,16 @@ static class DownloadRow
                 row.Children.Add(pill);
             }
         }
-        w.Wheel.DownloadStateChanged += () => w.Dispatcher.InvokeAsync(Paint);
+        // Format çarkı sayfalardan sonra kurulduğu için burada henüz yok; ilk görünüşte bağlanır.
+        // Yapıcıda doğrudan erişmek açılışta çökmeye yol açıyordu (1.2.0).
+        bool wired = false;
+        row.Loaded += (_, _) =>
+        {
+            if (wired || w.Wheel == null) return;
+            wired = true;
+            w.Wheel.DownloadStateChanged += () => w.Dispatcher.InvokeAsync(Paint);
+            Paint();
+        };
         Paint();
         return row;
     }
