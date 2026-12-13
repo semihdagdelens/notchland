@@ -78,6 +78,17 @@ sealed class SettingsPage : PanelPage
         general.Children.Add(Row($"Sürüm {Updater.CurrentText}", UI.Pill("Güncellemeleri denetle", () => _ = Updater.CheckAsync(W, userInitiated: true), "\uE895")));
         root.Children.Add(general);
 
+        // MARK: Spotify
+        Section("Spotify · çalma sırasını ana sayfada gör ve sıradan şarkı seç");
+        var spotify = Grid2();
+        var sp = SpotifyService.Shared;
+        spotify.Children.Add(Row(sp.IsConnected ? "Bağlı" : sp.IsConnecting ? "Tarayıcıda onay bekleniyor…" : "Spotify hesabını bağla",
+            sp.IsConnected
+                ? UI.Pill("Bağlantıyı kes", () => { sp.Disconnect(); Build(); }, UI.G.Close)
+                : UI.Pill("Bağlan", () => { sp.Connect(); Build(); }, UI.G.Link)));
+        if (sp.Message != null) spotify.Children.Add(Row(sp.Message, new TextBlock()));
+        root.Children.Add(spotify);
+
         // MARK: Sekmeler
         Section("Sekmeler · sırayı oklarla değiştir, anahtarla gizle");
         var tabs = Grid2();
