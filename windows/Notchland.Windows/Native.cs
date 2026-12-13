@@ -40,6 +40,34 @@ static class Native
     public static extern bool IsWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+
+    [DllImport("user32.dll")]
+    static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("kernel32.dll")]
+    static extern uint GetCurrentThreadId();
+
+    /// Windows, arka plandaki bir uygulamanın kendiliğinden öne geçmesine izin vermez; öndeki pencerenin
+    /// giriş kuyruğuna geçici bağlanmak bunu aşar. Fareyle açılan ada klavyeyi alsın diye (Mac'teki gibi).
+    public static void ForceForeground(IntPtr hwnd)
+    {
+        var fg = GetForegroundWindow();
+        uint fgThread = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out _);
+        uint me = GetCurrentThreadId();
+        bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+        try
+        {
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+        }
+        finally { if (attached) AttachThreadInput(me, fgThread, false); }
+    }
+
+    [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
 
     [DllImport("user32.dll")]

@@ -141,11 +141,34 @@ sealed class KeyNavigator
     void Select(FrameworkElement e)
     {
         current = e;
-        // Halka kartın 3 px dışına çizildiği için o kadar pay bırakılır; yoksa kenardaki seçim yarım kalır.
-        if (e.ActualWidth > 0) e.BringIntoView(new Rect(-4, -4, e.ActualWidth + 8, e.ActualHeight + 8));
-        else e.BringIntoView();
+        ScrollIntoView(e);
         e.Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(UpdateRing));
         e.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(UpdateRing));
+    }
+
+    /// Seçili durak görünür alanın dışındaysa en yakın kapsayan kaydırıcıyı doğrudan kaydırır.
+    /// BringIntoView kaydırıcı gizli çubukluysa ya da sarmalayıcı panelde güvenilir çalışmıyordu.
+    static void ScrollIntoView(FrameworkElement e)
+    {
+        DependencyObject? parent = e;
+        while (parent != null && parent is not ScrollViewer) parent = VisualTreeHelper.GetParent(parent);
+        if (parent is not ScrollViewer sv) return;
+        try
+        {
+            var top = e.TransformToAncestor(sv).Transform(new Point(0, 0)).Y;
+            var bottom = top + e.ActualHeight;
+            const double pad = 8;
+            if (bottom + pad > sv.ViewportHeight) sv.ScrollToVerticalOffset(sv.VerticalOffset + bottom + pad - sv.ViewportHeight);
+            else if (top - pad < 0) sv.ScrollToVerticalOffset(Math.Max(0, sv.VerticalOffset + top - pad));
+            var left = e.TransformToAncestor(sv).Transform(new Point(0, 0)).X;
+            var right = left + e.ActualWidth;
+            if (sv.ViewportWidth > 0 && sv.ExtentWidth > sv.ViewportWidth)
+            {
+                if (right + pad > sv.ViewportWidth) sv.ScrollToHorizontalOffset(sv.HorizontalOffset + right + pad - sv.ViewportWidth);
+                else if (left - pad < 0) sv.ScrollToHorizontalOffset(Math.Max(0, sv.HorizontalOffset + left - pad));
+            }
+        }
+        catch { }
     }
 
     public void UpdateRing()

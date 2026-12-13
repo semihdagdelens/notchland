@@ -214,7 +214,19 @@ sealed class IslandWindow : Window
         openTimer.Tick += (_, _) =>
         {
             openTimer.Stop();
-            if (!expanded && CursorOverIsland(2)) { RememberForeground(); Expand(false); }
+            if (!expanded && CursorOverIsland(2))
+            {
+                RememberForeground();
+                Expand(false);
+                // Fareyle açılınca da klavye (↓ ↑ ← → Enter) çalışsın diye pencere öne alınır; kapanınca odak öndeki uygulamaya döner.
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                {
+                    if (!expanded || dragging || outgoingDrag) return;
+                    var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                    if (handle != IntPtr.Zero) Native.ForceForeground(handle);
+                    Focus();
+                }));
+            }
         };
         hoverPoll.Tick += (_, _) => PollHover();
         barTimer.Tick += (_, _) => DanceBars();
