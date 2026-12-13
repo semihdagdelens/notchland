@@ -49,6 +49,8 @@ sealed class KeyNavigator
         this.host = host;
         this.overlay = overlay;
         overlay.Children.Add(ring);
+        // Liste kayınca halka da yeni yerine gitsin; kaydırma yerleşimden sonra bittiği için seçim anında hesaplanan konum eskir.
+        host.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => UpdateRing()));
     }
 
     public bool HasSelection => current != null && current.IsVisible;
@@ -139,8 +141,11 @@ sealed class KeyNavigator
     void Select(FrameworkElement e)
     {
         current = e;
-        e.BringIntoView();
+        // Halka kartın 3 px dışına çizildiği için o kadar pay bırakılır; yoksa kenardaki seçim yarım kalır.
+        if (e.ActualWidth > 0) e.BringIntoView(new Rect(-4, -4, e.ActualWidth + 8, e.ActualHeight + 8));
+        else e.BringIntoView();
         e.Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(UpdateRing));
+        e.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(UpdateRing));
     }
 
     public void UpdateRing()
