@@ -2,7 +2,9 @@ using System;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 
 namespace Notchland;
@@ -36,7 +38,10 @@ abstract class PanelPage
 sealed class HomePage : PanelPage
 {
     readonly Grid root;
-    readonly Border art, fill, track;
+    readonly Border art, fill, track, glow, loopButton;
+    readonly TextBlock loopGlyph;
+    bool scrubbing;
+    double scrubFraction;
     readonly TextBlock title, artist, source, pos, dur, playGlyph, clock, date, weather;
     readonly ContentControl battery = new();
     readonly FrameworkElement player, idle;
@@ -50,14 +55,33 @@ sealed class HomePage : PanelPage
     public HomePage(IslandWindow w) : base(w)
     {
         art = new Border { CornerRadius = new CornerRadius(14), Background = UI.Card, VerticalAlignment = VerticalAlignment.Center };
+        /// Kapağın arkasında kapak renginde yumuşak bir ışık.
+        glow = new Border
+        {
+            CornerRadius = new CornerRadius(14), Background = Brushes.Transparent, Opacity = 0.5, IsHitTestVisible = false,
+            Effect = new BlurEffect { Radius = 34 }, Margin = new Thickness(-6),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         source = UI.Text("", 11, UI.Faint);
         title = UI.Text("", 17, UI.Fg, FontWeights.SemiBold);
         artist = UI.Text("", 13, UI.Dim);
         track = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = UI.Card };
         fill = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = UI.Fg, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-        var bar = new Grid { Margin = new Thickness(0, 12, 0, 4) };
+        var bar = new Grid { Margin = new Thickness(0, 12, 0, 4), Background = Brushes.Transparent, Height = 14, Cursor = Cursors.Hand };
+        track.VerticalAlignment = VerticalAlignment.Center;
+        fill.VerticalAlignment = VerticalAlignment.Center;
         bar.Children.Add(track);
         bar.Children.Add(fill);
+        /// Çubuğa tıklayıp sürükleyerek ilerlet; bırakınca konuma gider.
+        bar.MouseLeftButtonDown += (_, e) => { if (!W.Media.HasMedia) return; scrubbing = true; bar.CaptureMouse(); Scrub(e.GetPosition(bar).X); };
+        bar.MouseMove += (_, e) => { if (scrubbing) Scrub(e.GetPosition(bar).X); };
+        bar.MouseLeftButtonUp += (_, _) =>
+        {
+            if (!scrubbing) return;
+            scrubbing = false;
+            bar.ReleaseMouseCapture();
+            W.Media.Seek(W.Media.Duration * scrubFraction);
+        };
         pos = UI.Text("0:00", 11, UI.Faint);
         dur = UI.Text("", 11, UI.Faint);
         dur.HorizontalAlignment = HorizontalAlignment.Right;
@@ -70,6 +94,9 @@ sealed class HomePage : PanelPage
         controls.Children.Add(UI.IconButton(UI.G.Prev, () => W.Media.Previous(), 16, "Önceki"));
         controls.Children.Add(UI.Clickable(playGlyph, () => W.Media.PlayPause(), padding: new Thickness(10, 6, 10, 6), tip: "Oynat / duraklat"));
         controls.Children.Add(UI.IconButton(UI.G.Next, () => W.Media.Next(), 16, "Sonraki"));
+        loopGlyph = UI.Glyph("\uE8EE", 15, UI.Faint);
+        loopButton = UI.Clickable(loopGlyph, () => W.Media.ToggleLoop(), padding: new Thickness(7), tip: "Döngü: parça bitince başa sar");
+        controls.Children.Add(loopButton);
 
         var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         details.Children.Add(source);
@@ -80,6 +107,7 @@ sealed class HomePage : PanelPage
         details.Children.Add(controls);
 
         var p = UI.Columns(UI.Auto, UI.Px(18), UI.Star());
+        p.Children.Add(glow.At(0, 0));
         p.Children.Add(art.At(0, 0));
         p.Children.Add(details.At(0, 2));
         player = p;
@@ -110,7 +138,7 @@ sealed class HomePage : PanelPage
         root.Children.Add(left.At(0, 0));
         root.Children.Add(new Border { Width = 1, Background = UI.Card, Margin = new Thickness(9, 8, 10, 8) }.At(0, 1));
         root.Children.Add(right.At(0, 2));
-        root.SizeChanged += (_, _) => art.Width = art.Height = Math.Min(root.ActualHeight, 170);
+        root.SizeChanged += (_, _) => glow.Width = glow.Height = art.Width = art.Height = Math.Min(root.ActualHeight, 170);
 
         tick.Tick += (_, _) => Tick();
         W.Media.Changed += Update;
@@ -137,6 +165,10 @@ sealed class HomePage : PanelPage
         art.Child = m.Artwork == null ? UI.Glyph(UI.G.Music, 30, UI.Faint) : null;
         playGlyph.Text = m.IsPlaying ? UI.G.Pause : UI.G.Play;
         fill.Background = new SolidColorBrush(Lighten(m.Accent));
+        glow.Background = new SolidColorBrush(m.Accent);
+        glow.Opacity = m.IsPlaying ? 0.55 : 0.28;
+        loopButton.Visibility = m.Duration > TimeSpan.FromSeconds(3) ? Visibility.Visible : Visibility.Collapsed;
+        loopGlyph.Foreground = m.IsLooping ? UI.Fg : UI.Faint;
         Tick();
     }
 
@@ -149,9 +181,17 @@ sealed class HomePage : PanelPage
         if (!m.HasMedia) return;
         var d = m.Duration;
         var p = m.Position;
+        if (scrubbing && d > TimeSpan.Zero) p = d * scrubFraction;
         pos.Text = Format(p);
         dur.Text = d > TimeSpan.Zero ? Format(d) : "";
         fill.Width = d > TimeSpan.Zero ? track.ActualWidth * Math.Clamp(p / d, 0, 1) : 0;
+    }
+
+    void Scrub(double x)
+    {
+        if (track.ActualWidth <= 0) return;
+        scrubFraction = Math.Clamp(x / track.ActualWidth, 0, 1);
+        Tick();
     }
 
     void UpdateWeather()

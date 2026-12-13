@@ -180,6 +180,14 @@ sealed class ShortcutsPage : PanelPage
 {
     readonly Grid root;
     readonly UniformGrid grid = new() { Columns = 3 };
+    readonly UniformGrid panelGrid = new() { Columns = 3 };
+
+    static readonly (string Keys, string What)[] PanelKeys =
+    {
+        ("← →", "Sekme değiştir"), ("1–9", "Sekmeye git"), ("↓ ↑", "Sayfada gez"),
+        ("Enter", "Seçileni çalıştır"), ("Del", "Seçileni sil"), ("Boşluk", "Oynat / duraklat"),
+        ("⇧ ←  ⇧ →", "Şarkıyı 10 sn geri / ileri"), ("Tab", "Sonraki sekme"), ("Esc", "Seçimi bırak, kapat"),
+    };
 
     public override string Id => "shortcuts";
     public override string Name => "Kısayollar";
@@ -190,11 +198,17 @@ sealed class ShortcutsPage : PanelPage
     {
         var title = UI.Text("Kısayollar", 15, UI.Fg, FontWeights.Bold);
         title.Margin = new Thickness(2, 0, 0, 6);
-        var footer = UI.Text("Aynı kısayol kapatır · ← → sekme değiştirir · ↓ sayfadaki düğmelere iner · Esc kapatır · Ayarlar'dan değiştirilir", 11, UI.Faint);
+        var footer = UI.Text("Aynı kısayol kapatır · Genel kısayollar Ayarlar'dan değiştirilir", 11, UI.Faint);
         footer.Margin = new Thickness(2, 6, 0, 0);
         root = UI.Rows(UI.Auto, UI.Star(), UI.Auto);
         root.Children.Add(title.At(0));
-        root.Children.Add(UI.VScroll(grid).At(1));
+        var body = new StackPanel();
+        body.Children.Add(grid);
+        var panelTitle = UI.Text("Ada açıkken", 13, UI.Dim, FontWeights.SemiBold);
+        panelTitle.Margin = new Thickness(2, 12, 0, 4);
+        body.Children.Add(panelTitle);
+        body.Children.Add(panelGrid);
+        root.Children.Add(UI.VScroll(body).At(1));
         root.Children.Add(footer.At(2));
     }
 
@@ -202,6 +216,19 @@ sealed class ShortcutsPage : PanelPage
     protected override void OnShown()
     {
         grid.Children.Clear();
+        panelGrid.Children.Clear();
+        foreach (var (keys, what) in PanelKeys)
+        {
+            var g = UI.Columns(UI.Star(), UI.Auto);
+            g.Margin = new Thickness(0, 2, 22, 2);
+            g.Children.Add(UI.Text(what, 13, UI.Fg, FontWeights.Medium).At(0, 0));
+            g.Children.Add(new Border
+            {
+                Background = UI.Brush(0x24FFFFFF), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 2, 8, 2),
+                Child = UI.Text(keys, 12, UI.Fg, FontWeights.Bold), VerticalAlignment = VerticalAlignment.Center,
+            }.At(0, 1));
+            panelGrid.Children.Add(g);
+        }
         foreach (var s in Shortcuts.All.Where(s => s.IsEnabled() && (s.PageId() is not string id || id == "shortcuts" || W.IsPageVisible(id))))
         {
             var g = UI.Columns(UI.Px(26), UI.Star(), UI.Auto);

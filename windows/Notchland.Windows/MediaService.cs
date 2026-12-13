@@ -121,6 +121,7 @@ sealed class MediaService
         {
             var p = await s.TryGetMediaPropertiesAsync();
             if (s != session) return;
+            if (IsLooping && (Title != (p.Title ?? ""))) { IsLooping = false; loopTimer.Stop(); }
             Title = p.Title ?? "";
             Artist = string.IsNullOrEmpty(p.Artist) ? p.AlbumArtist ?? "" : p.Artist;
             HasMedia = Title.Length > 0;
@@ -145,6 +146,45 @@ sealed class MediaService
         catch (Exception ex) { Program.Log(ex); }
         Changed?.Invoke();
     }
+
+    /// Döngü: Windows'ta tarayıcı oturumları tekrar modunu desteklemez; Mac'teki gibi sona yaklaşınca başa sarılır.
+    public bool IsLooping { get; private set; }
+    readonly DispatcherTimer loopTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    DateTimeOffset lastLoop;
+    bool loopWired;
+
+    public void ToggleLoop()
+    {
+        IsLooping = !IsLooping;
+        if (!loopWired)
+        {
+            loopWired = true;
+            loopTimer.Tick += (_, _) => LoopTick();
+        }
+        if (IsLooping) loopTimer.Start(); else loopTimer.Stop();
+        Changed?.Invoke();
+    }
+
+    void LoopTick()
+    {
+        if (!IsPlaying || duration <= TimeSpan.FromSeconds(3)) return;
+        if (duration - Position < TimeSpan.FromSeconds(0.6) && DateTimeOffset.Now - lastLoop > TimeSpan.FromSeconds(2))
+        {
+            lastLoop = DateTimeOffset.Now;
+            Seek(TimeSpan.Zero);
+        }
+    }
+
+    /// Konuma git; konum hemen güncellenir ki çubuk geri sıçramasın.
+    public void Seek(TimeSpan to)
+    {
+        if (duration > TimeSpan.Zero) to = TimeSpan.FromSeconds(Math.Clamp(to.TotalSeconds, 0, Math.Max(0, duration.TotalSeconds - 1)));
+        position = to;
+        positionStamp = DateTimeOffset.Now;
+        _ = session?.TryChangePlaybackPositionAsync((long)(to.Ticks));
+    }
+
+    public void SeekBy(double seconds) => Seek(Position + TimeSpan.FromSeconds(seconds));
 
     public void PlayPause() => _ = session?.TryTogglePlayPauseAsync();
     public void Next() => _ = session?.TrySkipNextAsync();

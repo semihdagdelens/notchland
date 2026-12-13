@@ -640,6 +640,10 @@ sealed class IslandWindow : Window
                 navigator.Move(key);
                 e.Handled = true;
                 return;
+            case Key.Left or Key.Right when Keyboard.Modifiers == ModifierKeys.Shift && current == homePage && Media.HasMedia:
+                Media.SeekBy(key == Key.Right ? 10 : -10);
+                e.Handled = true;
+                return;
             case Key.Left or Key.Right:
                 if (!navigator.HasSelection || !navigator.Move(key))
                 {

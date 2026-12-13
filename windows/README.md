@@ -13,7 +13,7 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 - Tam ekran video ya da oyunda ada gizlenir
 
 **Açık adada (sekmeler)**
-- **Ana sayfa**: Spotify, tarayıcıdaki YouTube, Medya Oynatıcı vb. için çalan şarkı, ilerleme ve kontroller; arka plan kapak rengine bürünür. Yanda saat, tarih, hava durumu ve pil.
+- **Ana sayfa**: Spotify, tarayıcıdaki YouTube, Medya Oynatıcı vb. için çalan şarkı, ilerleme ve kontroller; arka plan kapak rengine bürünür, kapağın arkasında yumuşak bir ışık yanar. İlerleme çubuğuna tıklayıp sürükleyerek şarkıyı sarabilir, döngü düğmesiyle parçayı tekrarlatabilirsin. Yanda saat, tarih, hava durumu ve pil.
 - **Takvim**: haftalık şerit, hafta numarası, 5 günlük hava durumu. Şehir adına tıklayıp değiştirebilirsin.
 - **Pano**: metin, bağlantı, görsel ve dosya geçmişi. Karta tıklayınca öndeki uygulamaya yapıştırır. Şifre yöneticilerinin geçmişe alınmasın diye işaretlediği kopyalar kaydedilmez.
 - **Raf**: adaya sürüklenen dosyalar burada bekler; tek tek ya da "Hepsini sürükle" ile istediğin yere bırakırsın. Dosyalar kopyalanmaz, yalnızca yolları tutulur.
@@ -44,6 +44,7 @@ Hepsi Ayarlar › Kısayollar'dan değiştirilebilir ya da kapatılabilir. **Ctr
 | ↓ ↑ | Sayfa içinde satır satır gez; ← → satır içinde, satırın ucunda sekme değişir |
 | Enter / Delete | Seçileni aç ya da çalıştır / sil |
 | Boşluk | Ana sayfada oynat / duraklat |
+| ⇧ ← / ⇧ → | Ana sayfada şarkıyı 10 sn geri / ileri sar |
 | Esc | Seçimi bırak, sonra kapat |
 
 Takvim'in kısayolu Mac'teki gibi T değil C: Türkçe klavyede Ctrl+Alt+T (AltGr+T) ₺ yazar.
