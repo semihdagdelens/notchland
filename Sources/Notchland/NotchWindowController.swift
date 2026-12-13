@@ -389,6 +389,22 @@ final class NotchWindowController {
             self?.state.present(.notification(.init(appName: "Format Çarkı", title: title, body: body, bundleID: nil)))
         }
         state.onConvert = { [weak self] urls in self?.formatWheel.open(urls) }
+        formatWheel.onDownloadActive = { [weak self] active in self?.state.isDownloading = active }
+        state.onCancelDownload = { [weak self] in self?.formatWheel.cancelDownloads() }
+        state.onDownloadTrack = { [weak self] track, format in
+            Task { @MainActor in
+                guard let self else { return }
+                guard ExternalTool.ytDlp.path != nil else {
+                    self.formatWheel.onNotice?("yt-dlp kurulu değil", "brew install yt-dlp ffmpeg")
+                    return
+                }
+                guard let link = await BrowserLink.videoURL(for: track) else {
+                    self.formatWheel.onNotice?("Video bağlantısı bulunamadı", "Sekme Safari, Chrome, Arc gibi bir tarayıcıda açık olmalı")
+                    return
+                }
+                self.formatWheel.download(link, as: format)
+            }
+        }
     }
 
     // MARK: - Ses, parlaklık, pil
@@ -718,6 +734,11 @@ final class NotchState {
     var showsClothesline = false
     /// Dosyaları format çarkında açar (sağ tık menüleri ve bırakma alanı).
     @ObservationIgnored var onConvert: (([URL]) -> Void)?
+    /// Çalan tarayıcı videosunu MP3/MP4 olarak indirir.
+    /// Bir MP3/MP4 indirmesi sürüyor; ana sayfadaki düğmeler "İptal"e döner.
+    var isDownloading = false
+    @ObservationIgnored var onCancelDownload: (() -> Void)?
+    @ObservationIgnored var onDownloadTrack: ((MediaController.Track, FileFormat) -> Void)?
     /// Fare kapalı notch'un üzerinde (açılma gecikmesi sırasında hafif büyüme).
     var isHovering = false
     var closedSize = CGSize(width: 200, height: 32)
@@ -728,8 +749,17 @@ final class NotchState {
     }
     /// Ana sayfada şarkı sözleri paneli açık mı (kalıcı).
     var showLyrics = UserDefaults.standard.bool(forKey: "showLyrics") {
-        didSet { UserDefaults.standard.set(showLyrics, forKey: "showLyrics") }
+        didSet {
+            UserDefaults.standard.set(showLyrics, forKey: "showLyrics")
+            if showLyrics { showQueue = false }
+        }
     }
+    /// Sözler yerine Spotify çalma sırası gösteriliyor (kalıcı değil).
+    var showQueue = false {
+        didSet { if showQueue { showLyrics = false } }
+    }
+    /// Ana sayfada kapağın yanındaki sütun daraltıldı (sözler ya da sıra açık).
+    var showsSideColumn: Bool { showLyrics || showQueue }
     /// Başka bir uygulamadan dosya/içerik sürükleniyor.
     var isDraggingContent = false
     /// Raftaki bir öğe dışarı sürükleniyor.

@@ -172,6 +172,8 @@ final class AppSettings {
     var lyricsOffset = AppSettings.value("lyricsOffset", 0.0) { didSet { save("lyricsOffset", lyricsOffset) } }
     /// Yabancı sözlerin altında Türkçe çevirisi (cihaz içi çeviri).
     var translateLyrics = AppSettings.value("translateLyrics", true) { didSet { save("translateLyrics", translateLyrics) } }
+    /// Spotify Developer'da açılan uygulamanın Client ID'si (gizli değildir); sıra özelliği için.
+    var spotifyClientID = AppSettings.value("spotifyClientID", "") { didSet { save("spotifyClientID", spotifyClientID) } }
     /// Açık notch'un arka planı çalan parçanın kapak rengine bürünsün.
     var artworkBackground = AppSettings.value("artworkBackground", true) {
         didSet { save("artworkBackground", artworkBackground) }

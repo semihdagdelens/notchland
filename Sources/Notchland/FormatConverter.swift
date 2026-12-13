@@ -573,8 +573,12 @@ enum FormatConverter {
     /// Çıktıyı satır satır okur: ilerleme satırları `onProgress`'e gider, kalanların sonuncusu döner.
     /// yt-dlp, YouTube çözümü için PATH'teki JS motorunu arar; uygulamanın PATH'i ise dardır.
     private static func lastOutputLine(_ tool: String, _ arguments: [String], onProgress: @escaping (String) -> Void) async throws -> String {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
-            let task = Process()
+        let task = Process()
+        // İptalde süreç sonlandırılır; çıkış kodu hata gibi görünmesin diye ayrıca işaretlenir.
+        let cancelled = CancelFlag()
+        try Task.checkCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
             task.executableURL = URL(fileURLWithPath: tool)
             task.arguments = arguments
             task.environment = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "HOME": NSHomeDirectory()]
@@ -604,13 +608,23 @@ enum FormatConverter {
                 }
                 consume(buffer)
                 task.waitUntilExit()
-                if task.terminationStatus == 0 {
+                if cancelled.value {
+                    continuation.resume(throwing: CancellationError())
+                } else if task.terminationStatus == 0 {
                     continuation.resume(returning: last)
                 } else {
                     continuation.resume(throwing: ConversionError("Bu bağlantı indirilemedi"))
                 }
             }
+            }
+        } onCancel: {
+            cancelled.value = true
+            if task.isRunning { task.terminate() }
         }
+    }
+
+    private final class CancelFlag: @unchecked Sendable {
+        var value = false
     }
 
     // MARK: - Video ve ses

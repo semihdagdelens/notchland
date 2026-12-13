@@ -46,7 +46,7 @@ Bunlar bilerek kullanılıyor; değiştirirken kırılgan olduklarını unutma:
 - **AI ajanları** (`AgentMonitor`): Claude Code'un belgelenmemiş `~/.claude/sessions/<pid>.json` dosyaları (`status`: `busy`/`waiting`/`idle`). Konuşma kayıtları ve `.key` dosyaları okunmaz; bunu koru.
 - **Ses dalgası**: `VisualizerEngine` kaynağı seçer → kayıtlı ritim (`RhythmRecording`, `~/Library/Application Support/Notchland/Ritimler/`) → yoksa `SystemAudioTap` (Core Audio process tap) ile dinleyip kaydetme → o da yoksa yapay dalga.
 
-Ağ: Open-Meteo (hava) ve LRCLIB (sözler), ikisi de anahtarsız; bir de kullanıcı çarkta dilim seçince yt-dlp ile video sitesinden indirme. Yeni bir dış servis eklemeden önce sor.
+Ağ: Open-Meteo (hava) ve LRCLIB (sözler), ikisi de anahtarsız; isteğe bağlı Spotify Web API (`SpotifyService`: PKCE girişi, 127.0.0.1:8765 geri dönüşü, jeton Application Support/Notchland/spotify.json, 0600; Anahtar Zinciri her derlemede parola sorduğu için kullanılmaz, çalma sırası); bir de kullanıcı çarkta dilim seçince yt-dlp ile video sitesinden indirme. Yeni bir dış servis eklemeden önce sor.
 
 ## Kurallar
 
