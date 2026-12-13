@@ -19,6 +19,7 @@ namespace Notchland;
 sealed class IslandWindow : Window
 {
     public MediaService Media { get; }
+    public DualSources Dual { get; }
     public BatteryService Battery { get; } = new();
     public WeatherService Weather { get; } = new();
     public ClipboardStore Clips { get; } = new();
@@ -31,7 +32,7 @@ sealed class IslandWindow : Window
 
     const double WindowWidth = 960, WindowHeight = 420;
     /// Boşta ince bir çizgi: büyütülmüş tarayıcıların sekmelerini örtmesin.
-    static readonly Size IdleSize = new(160, 7), LiveSize = new(290, 32), NoticeSize = new(400, 58);
+    static readonly Size IdleSize = new(160, 7), LiveSize = new(290, 32), DualSize = new(310, 36), NoticeSize = new(400, 58);
 
     readonly Border island = new();
     readonly Grid collapsedLayer = new(), liveLayer = new(), noticeLayer, expandedLayer;
@@ -43,6 +44,10 @@ sealed class IslandWindow : Window
     readonly TextBlock headerClock = UI.Text("", 13, UI.Fg, FontWeights.SemiBold);
     readonly ContentControl headerBattery = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     readonly Border liveArt = new() { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(12, 0, 0, 0) };
+    /// İki kaynak (Spotify + tarayıcı) çalarken kapalı adanın iki yanındaki kapak halkaları.
+    readonly Grid dualLayer = new();
+    readonly Border dualLeft = new() { Width = 26, Height = 26, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), BorderBrush = UI.Red, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 0, 0, 0) };
+    readonly Border dualRight = new() { Width = 26, Height = 26, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), BorderBrush = UI.Green, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 10, 0) };
     readonly Border[] bars = new Border[4];
     readonly SolidColorBrush barBrush = new(Color.FromRgb(0x5A, 0xC8, 0xFA));
     readonly TextBlock noticeGlyph = UI.Glyph("", 16, UI.Green);
@@ -91,6 +96,7 @@ sealed class IslandWindow : Window
         Position();
 
         Media = new MediaService(Dispatcher);
+        Dual = new DualSources(Dispatcher);
 
         // Kapalıyken: canlı etkinlik (kapak + ses dalgası) ya da bildirim.
         var barRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
@@ -99,6 +105,9 @@ sealed class IslandWindow : Window
             bars[i] = new Border { Width = 3, Height = 4, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(1.5, 0, 1.5, 0), Background = barBrush, VerticalAlignment = VerticalAlignment.Center };
             barRow.Children.Add(bars[i]);
         }
+        dualLayer.Children.Add(dualLeft);
+        dualLayer.Children.Add(dualRight);
+        dualLayer.Visibility = Visibility.Hidden;
         liveLayer.Children.Add(liveArt);
         liveLayer.Children.Add(barRow);
 
@@ -112,6 +121,7 @@ sealed class IslandWindow : Window
         noticeLayer.Visibility = Visibility.Collapsed;
 
         collapsedLayer.Children.Add(liveLayer);
+        collapsedLayer.Children.Add(dualLayer);
         collapsedLayer.Children.Add(noticeLayer);
 
         // Açıkken: üstte saat, sekmeler, pil; altta sayfa.
@@ -230,10 +240,11 @@ sealed class IslandWindow : Window
         };
 
         Media.Changed += OnMediaChanged;
+        Dual.Changed += OnDualChanged;
         Battery.Changed += UpdateHeader;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(Position);
         SourceInitialized += (_, _) => Hook();
-        Loaded += async (_, _) => { Updater.Start(this); await Media.StartAsync(); };
+        Loaded += async (_, _) => { Updater.Start(this); await Media.StartAsync(); await Dual.StartAsync(); };
 
         UpdateHeader();
         OnMediaChanged();
@@ -430,12 +441,14 @@ sealed class IslandWindow : Window
 
     void ShowCollapsedState()
     {
-        bool live = !noticeShowing && Settings.Current.ShowLiveActivity && Media.HasMedia && Media.IsPlaying;
-        var s = noticeShowing ? NoticeSize : live ? LiveSize : IdleSize;
-        double r = noticeShowing ? 22 : live ? 15 : 5;
+        bool dualPills = !noticeShowing && Settings.Current.ShowLiveActivity && Dual.IsDual && Dual.AnyPlaying;
+        bool live = !noticeShowing && !dualPills && Settings.Current.ShowLiveActivity && Media.HasMedia && Media.IsPlaying;
+        var s = noticeShowing ? NoticeSize : dualPills ? DualSize : live ? LiveSize : IdleSize;
+        double r = noticeShowing ? 22 : dualPills || live ? 15 : 5;
         island.CornerRadius = new CornerRadius(0, 0, r, r);
         AnimateIsland(s.Width, s.Height, noticeShowing);
         liveLayer.Visibility = live ? Visibility.Visible : Visibility.Hidden;
+        dualLayer.Visibility = dualPills ? Visibility.Visible : Visibility.Hidden;
         noticeLayer.Visibility = noticeShowing ? Visibility.Visible : Visibility.Collapsed;
         island.Cursor = noticeShowing && noticePath != null ? Cursors.Hand : null;
         if (live) barTimer.Start(); else barTimer.Stop();
@@ -688,6 +701,16 @@ sealed class IslandWindow : Window
         barBrush.Color = HomePage.Lighten(Media.Accent);
         if (!expanded) ShowCollapsedState();
         UpdateTint();
+    }
+
+    void OnDualChanged()
+    {
+        static Brush Cover(DualSources.Source? s) => s?.Art == null ? UI.Card : new ImageBrush(s.Art) { Stretch = Stretch.UniformToFill };
+        dualLeft.Background = Cover(Dual.Browser);
+        dualRight.Background = Cover(Dual.Spotify);
+        dualLeft.Opacity = Dual.Browser?.IsPlaying == true ? 1 : 0.55;
+        dualRight.Opacity = Dual.Spotify?.IsPlaying == true ? 1 : 0.55;
+        if (!expanded) ShowCollapsedState();
     }
 
     void DanceBars()

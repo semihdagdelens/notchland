@@ -13,7 +13,7 @@ Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.
 - Tam ekran video ya da oyunda ada gizlenir
 
 **Açık adada (sekmeler)**
-- **Ana sayfa**: Spotify, tarayıcıdaki YouTube, Medya Oynatıcı vb. için çalan şarkı, ilerleme ve kontroller; arka plan kapak rengine bürünür, kapağın arkasında yumuşak bir ışık yanar. İlerleme çubuğuna tıklayıp sürükleyerek şarkıyı sarabilir, döngü düğmesiyle parçayı tekrarlatabilirsin. Yanda saat, tarih, hava durumu ve pil.
+- **Ana sayfa**: Spotify ve tarayıcıdaki video birlikte çalarken sayfa ikiye bölünür: solda tarayıcı, sağda Spotify; her birinin kapağı, önceki/sonraki (videoda ±10 sn), döngüsü, SOLO'su (diğerini susturur) ve kendi ses çubuğu vardır. Kapalı adada da iki kapak halkası görünür. Spotify, tarayıcıdaki YouTube, Medya Oynatıcı vb. için çalan şarkı, ilerleme ve kontroller; arka plan kapak rengine bürünür, kapağın arkasında yumuşak bir ışık yanar. İlerleme çubuğuna tıklayıp sürükleyerek şarkıyı sarabilir, döngü düğmesiyle parçayı tekrarlatabilirsin. Yanda saat, tarih, hava durumu ve pil.
 - **Takvim**: haftalık şerit, hafta numarası, 5 günlük hava durumu. Şehir adına tıklayıp değiştirebilirsin.
 - **Pano**: metin, bağlantı, görsel ve dosya geçmişi. Karta tıklayınca öndeki uygulamaya yapıştırır. Şifre yöneticilerinin geçmişe alınmasın diye işaretlediği kopyalar kaydedilmez.
 - **Raf**: adaya sürüklenen dosyalar burada bekler; tek tek ya da "Hepsini sürükle" ile istediğin yere bırakırsın. Dosyalar kopyalanmaz, yalnızca yolları tutulur.

@@ -45,6 +45,9 @@ sealed class HomePage : PanelPage
     readonly TextBlock title, artist, source, pos, dur, playGlyph, clock, date, weather;
     readonly ContentControl battery = new();
     readonly FrameworkElement player, idle;
+    readonly DualView dualView;
+    readonly Grid left;
+    readonly UIElement dividerLine, rightColumn;
     readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     public override string Id => "home";
@@ -120,7 +123,7 @@ sealed class HomePage : PanelPage
         empty.Children.Add(t2);
         idle = empty;
 
-        var left = new Grid();
+        left = new Grid();
         left.Children.Add(player);
         left.Children.Add(idle);
 
@@ -135,9 +138,18 @@ sealed class HomePage : PanelPage
         right.Children.Add(battery);
 
         root = UI.Columns(UI.Star(), UI.Px(20), UI.Px(170));
+        var divider = new Border { Width = 1, Background = UI.Card, Margin = new Thickness(9, 8, 10, 8) };
         root.Children.Add(left.At(0, 0));
-        root.Children.Add(new Border { Width = 1, Background = UI.Card, Margin = new Thickness(9, 8, 10, 8) }.At(0, 1));
+        root.Children.Add(divider.At(0, 1));
         root.Children.Add(right.At(0, 2));
+        /// Spotify ve tarayıcı videosu birlikte çalarken iki oynatıcı tüm sayfayı kaplar.
+        dualView = new DualView(W.Dual);
+        Grid.SetColumnSpan(dualView, 3);
+        root.Children.Add(dualView);
+        dividerLine = divider;
+        rightColumn = right;
+        W.Dual.Changed += UpdateDual;
+        UpdateDual();
         root.SizeChanged += (_, _) => glow.Width = glow.Height = art.Width = art.Height = Math.Min(root.ActualHeight, 170);
 
         tick.Tick += (_, _) => Tick();
@@ -152,6 +164,16 @@ sealed class HomePage : PanelPage
 
     protected override void OnShown() { Tick(); tick.Start(); }
     protected override void OnHidden() => tick.Stop();
+
+    void UpdateDual()
+    {
+        bool dual = W.Dual.IsDual;
+        dualView.Visibility = dual ? Visibility.Visible : Visibility.Collapsed;
+        var other = dual ? Visibility.Hidden : Visibility.Visible;
+        left.Visibility = other;
+        dividerLine.Visibility = other;
+        rightColumn.Visibility = other;
+    }
 
     void Update()
     {
@@ -174,6 +196,7 @@ sealed class HomePage : PanelPage
 
     void Tick()
     {
+        dualView.Tick();
         var now = DateTime.Now;
         clock.Text = now.ToString("HH:mm", Tr);
         date.Text = now.ToString("d MMMM dddd", Tr);
