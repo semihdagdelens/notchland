@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace Notchland;
 
@@ -14,6 +15,19 @@ sealed class SettingsPage : PanelPage
 {
     readonly StackPanel root = new();
     readonly ScrollViewer scroll;
+    readonly Grid shell;
+    readonly StackPanel nav = new() { Margin = new Thickness(0, 0, 12, 0) };
+    string page = "general";
+
+    /// Sol listedeki sayfalar: kimlik, ad, simge, simge kutusunun rengi.
+    static readonly (string Id, string Name, string Glyph, uint Tile)[] Pages =
+    {
+        ("general", "Genel", "\uE713", 0xFF8E8E93),
+        ("spotify", "Spotify", "\uE8D6", 0xFF1DB954),
+        ("tabs", "Sekmeler", "\uE8A9", 0xFF0A84FF),
+        ("shortcuts", "Kısayollar", "\uE765", 0xFFFF9F0A),
+        ("wheel", "Format çarkı", "\uE9D9", 0xFFBF5AF2),
+    };
     AppShortcut? recording;
     string? shortcutError;
 
@@ -23,11 +37,14 @@ sealed class SettingsPage : PanelPage
     public override string Id => "settings";
     public override string Name => "Ayarlar";
     public override string Glyph => UI.G.Settings;
-    public override FrameworkElement View => scroll;
+    public override FrameworkElement View => shell;
 
     public SettingsPage(IslandWindow w) : base(w)
     {
         scroll = UI.VScroll(root);
+        shell = UI.Columns(UI.Px(150), UI.Star());
+        shell.Children.Add(UI.VScroll(nav).At(0, 0));
+        shell.Children.Add(scroll.At(0, 1));
         Build();
     }
 
@@ -43,7 +60,14 @@ sealed class SettingsPage : PanelPage
         var offset = scroll.VerticalOffset;
         root.Children.Clear();
         var s = Settings.Current;
+        BuildNav();
+        var pageName = Array.Find(Pages, p => p.Id == page).Name;
+        var heading = UI.Text(pageName, 22, UI.Fg, FontWeights.Bold);
+        heading.Margin = new Thickness(2, 0, 0, 4);
+        root.Children.Add(heading);
 
+        if (page == "general")
+        {
         // MARK: Genel
         Section("Genel");
         var general = Grid2();
@@ -78,6 +102,10 @@ sealed class SettingsPage : PanelPage
         general.Children.Add(Row($"Sürüm {Updater.CurrentText}", UI.Pill("Güncellemeleri denetle", () => _ = Updater.CheckAsync(W, userInitiated: true), "\uE895")));
         root.Children.Add(general);
 
+        }
+
+        if (page == "spotify")
+        {
         // MARK: Spotify
         Section("Spotify · çalma sırasını ana sayfada gör ve sıradan şarkı seç");
         var spotify = Grid2();
@@ -89,6 +117,10 @@ sealed class SettingsPage : PanelPage
         if (sp.Message != null) spotify.Children.Add(Row(sp.Message, new TextBlock()));
         root.Children.Add(spotify);
 
+        }
+
+        if (page == "tabs")
+        {
         // MARK: Sekmeler
         Section("Sekmeler · sırayı oklarla değiştir, anahtarla gizle");
         var tabs = Grid2();
@@ -119,6 +151,10 @@ sealed class SettingsPage : PanelPage
         }
         root.Children.Add(tabs);
 
+        }
+
+        if (page == "shortcuts")
+        {
         // MARK: Kısayollar
         Section("Kısayollar · değiştirmek için tıkla, yeni birleşime bas (Esc vazgeçer)");
         if (shortcutError != null)
@@ -148,6 +184,10 @@ sealed class SettingsPage : PanelPage
         }
         root.Children.Add(keys);
 
+        }
+
+        if (page == "wheel")
+        {
         // MARK: Format çarkı
         Section("Format çarkı · Ctrl+Alt+F, Alt ile sürükle ya da adaya bırak");
         var wheel = Grid2();
@@ -161,6 +201,8 @@ sealed class SettingsPage : PanelPage
         tools.Children.Add(ToolRow("ffmpeg", "WebP, AVIF, WebM, MKV, MOV, videodan GIF", ExternalTool.FFmpeg, "winget install Gyan.FFmpeg"));
         tools.Children.Add(ToolRow("yt-dlp", "Video bağlantısı indirme", ExternalTool.YtDlp, "winget install yt-dlp.yt-dlp"));
         root.Children.Add(tools);
+
+        }
 
         scroll.UpdateLayout();
         scroll.ScrollToVerticalOffset(offset);
@@ -213,14 +255,41 @@ sealed class SettingsPage : PanelPage
 
     // MARK: - Parçalar
 
+    /// Sayfa başlığının altındaki açıklama ("Genel" gibi yinelenen başlıklar gösterilmez).
     void Section(string title)
     {
-        var t = UI.Text(title, 11, UI.Faint, FontWeights.SemiBold);
-        t.Margin = new Thickness(2, root.Children.Count == 0 ? 0 : 10, 0, 6);
+        var hint = title.Contains('·') ? title[(title.IndexOf('·') + 1)..].Trim() : "";
+        if (hint.Length == 0) return;
+        var t = UI.Text(hint, 12, UI.Faint);
+        t.Margin = new Thickness(2, 0, 0, 12);
+        t.TextWrapping = TextWrapping.Wrap;
         root.Children.Add(t);
     }
 
-    static UniformGrid Grid2() => new() { Columns = 2 };
+    void BuildNav()
+    {
+        nav.Children.Clear();
+        foreach (var item in Pages)
+        {
+            var id = item.Id;
+            bool on = page == id;
+            var tile = new Border
+            {
+                Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Background = UI.Brush(item.Tile),
+                Child = UI.Glyph(item.Glyph, 12, UI.Fg), Margin = new Thickness(0, 0, 8, 0),
+            };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(tile);
+            row.Children.Add(UI.Text(item.Name, 13, on ? UI.Fg : UI.Dim, on ? FontWeights.SemiBold : FontWeights.Normal));
+            var button = UI.Clickable(row, () => { page = id; scroll.ScrollToTop(); Build(); },
+                on ? UI.Selected : Brushes.Transparent, 9, new Thickness(8, 6, 8, 6));
+            button.Margin = new Thickness(0, 0, 0, 2);
+            nav.Children.Add(button);
+        }
+    }
+
+    /// Küçük panelde içerik alanı dar kalır; tek sütun.
+    static UniformGrid Grid2() => new() { Columns = Settings.Current.Size == "Küçük" ? 1 : 2 };
 
     FrameworkElement ToolRow(string title, string what, string? path, string install)
     {

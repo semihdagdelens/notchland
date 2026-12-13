@@ -13,14 +13,14 @@ sealed class DualView : Grid
     readonly DualSources dual;
     readonly Pane[] panes = new Pane[2];
 
-    public DualView(DualSources dual)
+    public DualView(IslandWindow window)
     {
-        this.dual = dual;
+        dual = window.Dual;
         ColumnDefinitions.Add(new ColumnDefinition { Width = UI.Star() });
         ColumnDefinitions.Add(new ColumnDefinition { Width = UI.Px(21) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = UI.Star() });
-        panes[1] = new Pane(dual, 1, "TARAYICI", UI.Red);
-        panes[0] = new Pane(dual, 0, "SPOTIFY", UI.Green);
+        panes[1] = new Pane(window, dual, 1, "TARAYICI", UI.Red);
+        panes[0] = new Pane(window, dual, 0, "SPOTIFY", UI.Green);
         Children.Add(panes[1].Root.At(0, 0));
         Children.Add(new Border { Width = 1, Background = UI.Card, Margin = new Thickness(10, 6, 10, 6) }.At(0, 1));
         Children.Add(panes[0].Root.At(0, 2));
@@ -50,7 +50,7 @@ sealed class DualView : Grid
         readonly Border progressFill, progressTrack;
         bool dragging;
 
-        public Pane(DualSources dual, int side, string label, Brush color)
+        public Pane(IslandWindow window, DualSources dual, int side, string label, Brush color)
         {
             this.dual = dual;
             this.side = side;
@@ -59,6 +59,13 @@ sealed class DualView : Grid
             var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             header.Children.Add(dot);
             header.Children.Add(UI.Text(label, 11, UI.Dim, FontWeights.SemiBold));
+            // Tarayıcı videosu MP3/MP4 olarak indirilebilir; Spotify'dan indirilemez.
+            if (side == 1)
+            {
+                var downloads = DownloadRow.Create(window, () => dual.Browser?.Title ?? "");
+                downloads.Margin = new Thickness(10, 0, 0, 0);
+                header.Children.Add(downloads);
+            }
 
             art = new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(10), Background = UI.Card };
             title = UI.Text("", 15, UI.Fg, FontWeights.SemiBold);
@@ -179,5 +186,36 @@ sealed class DualView : Grid
 
         static string Fmt(TimeSpan t) =>
             t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+    }
+}
+
+/// MP3 / MP4 düğmeleri; indirme sürerken "İptal"e döner.
+static class DownloadRow
+{
+    public static StackPanel Create(IslandWindow w, Func<string> title)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        void Paint()
+        {
+            row.Children.Clear();
+            if (w.Wheel.IsDownloading)
+            {
+                var cancel = UI.Pill("İptal", () => w.Wheel.CancelDownload(), UI.G.Close);
+                cancel.ToolTip = "İndirmeyi iptal et";
+                row.Children.Add(cancel);
+                return;
+            }
+            foreach (var format in new[] { FileFormat.Mp3, FileFormat.Mp4 })
+            {
+                var f = format;
+                var pill = UI.Pill(f.Title(), () => w.DownloadVideo(title(), f));
+                pill.Margin = new Thickness(0, 0, 4, 0);
+                pill.ToolTip = $"Bu videoyu {f.Title()} olarak indir";
+                row.Children.Add(pill);
+            }
+        }
+        w.Wheel.DownloadStateChanged += () => w.Dispatcher.InvokeAsync(Paint);
+        Paint();
+        return row;
     }
 }

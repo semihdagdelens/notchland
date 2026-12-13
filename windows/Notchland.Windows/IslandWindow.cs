@@ -703,6 +703,19 @@ sealed class IslandWindow : Window
         UpdateTint();
     }
 
+    /// Tarayıcıda çalan videoyu (başlığıyla bulunan pencerenin adresinden) MP3/MP4 olarak indirir.
+    public async void DownloadVideo(string title, FileFormat format)
+    {
+        if (ExternalTool.YtDlp == null) { Notify("yt-dlp kurulu değil", "winget install yt-dlp.yt-dlp", error: true); return; }
+        var link = await BrowserLink.VideoUrlAsync(title);
+        if (link == null)
+        {
+            Notify("Video bağlantısı bulunamadı", "Video, tarayıcıda öndeki sekmede açık olmalı", error: true);
+            return;
+        }
+        Wheel.Download(link, format);
+    }
+
     void OnDualChanged()
     {
         static Brush Cover(DualSources.Source? s) => s?.Art == null ? UI.Card : new ImageBrush(s.Art) { Stretch = Stretch.UniformToFill };

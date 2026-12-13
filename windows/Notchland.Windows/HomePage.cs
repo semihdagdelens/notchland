@@ -48,6 +48,7 @@ sealed class HomePage : PanelPage
     readonly FrameworkElement player, idle;
     readonly DualView dualView;
     readonly Grid left, rightHost;
+    readonly StackPanel downloads;
     readonly StackPanel queueList = new();
     readonly Border queueButton;
     readonly TextBlock queueGlyph, queueNote;
@@ -111,6 +112,10 @@ sealed class HomePage : PanelPage
         loopButton = UI.Clickable(loopGlyph, () => W.Media.ToggleLoop(), padding: new Thickness(7), tip: "Döngü: parça bitince başa sar");
         controls.Children.Add(loopButton);
         controls.Children.Add(queueButton);
+        downloads = DownloadRow.Create(W, () => W.Media.Title);
+        downloads.Margin = new Thickness(8, 0, 0, 0);
+        downloads.Visibility = Visibility.Collapsed;
+        controls.Children.Add(downloads);
 
         var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         details.Children.Add(source);
@@ -171,7 +176,7 @@ sealed class HomePage : PanelPage
         root.Children.Add(rightHost.At(0, 2));
         SpotifyService.Shared.Changed += () => W.Dispatcher.InvokeAsync(UpdateQueue);
         /// Spotify ve tarayıcı videosu birlikte çalarken iki oynatıcı tüm sayfayı kaplar.
-        dualView = new DualView(W.Dual);
+        dualView = new DualView(W);
         Grid.SetColumnSpan(dualView, 3);
         root.Children.Add(dualView);
         dividerLine = divider;
@@ -220,6 +225,8 @@ sealed class HomePage : PanelPage
         }
     }
 
+    static readonly string[] BrowserSources = { "Chrome", "Edge", "Firefox", "Opera", "brave", "Brave", "vivaldi", "Vivaldi" };
+
     void UpdateDual()
     {
         bool dual = W.Dual.IsDual;
@@ -242,6 +249,7 @@ sealed class HomePage : PanelPage
                 _ = Task.Delay(600).ContinueWith(_ => SpotifyService.Shared.RefreshQueueAsync());
         }
         UpdateQueue();
+        downloads.Visibility = m.HasMedia && BrowserSources.Contains(m.Source) ? Visibility.Visible : Visibility.Collapsed;
         title.Text = m.Title;
         artist.Text = m.Artist;
         source.Text = m.Source;
