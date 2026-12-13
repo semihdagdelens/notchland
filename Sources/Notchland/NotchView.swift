@@ -37,7 +37,7 @@ struct NotchView: View {
         if dictation.isActive { return NotchWindowController.dictationSize }
         if state.isExpanded { return NotchWindowController.expandedSize }
         var size = state.closedSize
-        let hasEars = (state.hud?.earWidth ?? 0) > 0 || showsLiveActivity
+        let hasEars = (state.hud?.earWidth ?? 0) > 0 || showsLiveActivity || showsDualPills
         // Yalın kapalı notch kıvrımlarıyla birlikte fiziksel notch'a sığar; macOS menüleri notch'un
         // kenarına kadar dizdiği için dışa taşan kıvrım son menünün üstüne binerdi.
         if !hasEars { size.width -= topRadius * 2 }
@@ -46,6 +46,7 @@ struct NotchView: View {
             size.height += hud.extraHeight
         }
         if showsLiveActivity { size.width += LiveActivity.earWidth(notchHeight: state.closedSize.height) * 2 }
+        if showsDualPills { size.width += DualPills.earWidth(notchHeight: state.closedSize.height) * 2 }
         // Üzerine gelince açılmadan önce hafifçe "nefes alır".
         if state.isHovering {
             size.width += 14
@@ -71,8 +72,18 @@ struct NotchView: View {
     }
 
     private var showsLiveActivity: Bool {
-        LiveActivity.isShown(state: state, media: media, isDictating: dictation.isActive)
+        !showsDualPills && LiveActivity.isShown(state: state, media: media, isDictating: dictation.isActive)
     }
+
+    /// Spotify ve tarayıcı videosu birlikte açıkken (biri çalıyorsa) kapalı çentikte iki hap.
+    private var showsDualPills: Bool {
+        guard AppSettings.shared.liveActivity, !state.isExpanded, !dictation.isActive, dualSources.isDual,
+              dualSources.spotify?.isPlaying == true || dualSources.browser?.isPlaying == true else { return false }
+        if let hud = state.hud, !hud.usesBubble { return false }
+        return true
+    }
+
+    private let dualSources = DualSources.shared
 
     /// İçerik değiştiğinde (sekme, bırakma alanları) geçişi tetikleyen kimlik.
     private var contentID: String {
@@ -99,6 +110,11 @@ struct NotchView: View {
                 } else if !state.isExpanded, let hud = state.hud, !hud.usesBubble {
                     HUDContent(hud: hud, notchWidth: state.closedSize.width, notchHeight: state.closedSize.height)
                         .frame(height: state.closedSize.height + hud.extraHeight)
+                        .transition(.blurFade(scale: 0.9))
+                } else if showsDualPills {
+                    DualPills(sources: dualSources,
+                              browserArtwork: media.track.flatMap { MediaController.browserIDs.contains($0.bundleID ?? "") ? $0.artwork : nil },
+                              notchWidth: state.closedSize.width, notchHeight: state.closedSize.height)
                         .transition(.blurFade(scale: 0.9))
                 } else if showsLiveActivity, let track = media.track {
                     LiveActivityView(
@@ -168,6 +184,13 @@ struct NotchView: View {
             .frame(width: size.width + topRadius * 2)
             .animation(widthAnimation, value: size.width)
             .mask { shape }
+            .task {
+                // İki kaynak (Spotify + tarayıcı videosu) için yoklama; açık ana sayfada sık, kapalıyken seyrek.
+                while !Task.isCancelled {
+                    await dualSources.refresh()
+                    try? await Task.sleep(for: .seconds(state.isExpanded ? 2 : 4))
+                }
+            }
             .background {
                 shape
                     .fill(Color.black)
@@ -353,11 +376,24 @@ private struct HomeContent: View {
     let koci: Koci
     let battery: BatteryMonitor
     let calendar: CalendarService
-    @State private var dual = DualSources()
+    private let dual = DualSources.shared
 
     var body: some View {
         HStack(spacing: 16) {
-            if let track = media.track, state.showsSideColumn {
+            if dual.isDual, !state.dualClassic, !state.showsSideColumn {
+                DualPlayerView(sources: dual,
+                               browserArtwork: media.track.flatMap { MediaController.browserIDs.contains($0.bundleID ?? "") ? $0.artwork : nil },
+                               browserID: dual.browserID,
+                               classicView: { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.dualClassic = true } },
+                               isDownloading: state.isDownloading,
+                               download: { format in
+                                   // İndirme, tarayıcı sekmesini başlığından bulur; ana oynatıcı başka kaynak olsa da çalışır.
+                                   let title = dual.browser?.title ?? ""
+                                   state.onDownloadTrack?(.init(title: title, artist: "", album: "", isPlaying: true, bundleID: dual.browserID,
+                                                                duration: 0, elapsed: 0, timestamp: .now, playbackRate: 1, artwork: nil), format)
+                               },
+                               cancelDownload: { state.onCancelDownload?() })
+            } else if let track = media.track, state.showsSideColumn {
                 NowPlayingView(track: track, media: media, state: state, lyrics: lyrics)
                     .frame(width: 250)
                 if state.showQueue {
@@ -375,20 +411,16 @@ private struct HomeContent: View {
                 }
                 IdleGlance(state: state, media: media, calendar: calendar)
             }
-            if media.track != nil, !state.showsSideColumn, dual.isDual {
-                DualSourceStrip(sources: dual)
+            if dual.isDual, !state.dualClassic, !state.showsSideColumn {
+                EmptyView()
+            } else if media.track != nil, !state.showsSideColumn, dual.isDual {
+                DualSourceStrip(sources: dual, browserID: dual.browserID, mainBundleID: media.track?.bundleID,
+                                showPlayers: { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { state.dualClassic = false } })
             } else if media.track == nil || !state.showsSideColumn {
                 VStack(alignment: .trailing, spacing: 6) {
                     ClockView()
                     WeatherBadge(weather: weather)
                 }
-            }
-        }
-        .task {
-            // Yalnızca ana sayfa açıkken yoklanır; iki kaynak da çalmıyorsa satır hiç görünmez.
-            while !Task.isCancelled {
-                await dual.refresh()
-                try? await Task.sleep(for: .seconds(2))
             }
         }
     }
@@ -454,7 +486,7 @@ private struct NowPlayingView: View {
                     ProgressBar(track: track, media: media)
                 }
                 // Sözler açıkken sütun dardır; geniş aralıkla düğmeler taşıp sözlerin üstüne biner.
-                HStack(spacing: state.showsSideColumn ? 12 : 22) {
+                HStack(spacing: state.showsSideColumn || (state.dualClassic && DualSources.shared.isDual) ? 12 : 22) {
                     MediaButton(symbol: "backward.fill") { media.previous() }
                         .keyStop(state, .home, "previous", order: 0) { media.previous() }
                     MediaButton(symbol: track.isPlaying ? "pause.fill" : "play.fill") { media.playPause() }
@@ -519,6 +551,8 @@ private struct NowPlayingView: View {
                             Button { state.onDownloadTrack?(track, format) } label: {
                                 Text(format.title)
                                     .font(.system(size: 10, weight: .bold))
+                                    .lineLimit(1)
+                                    .fixedSize()
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
                                     .background(Color.white.opacity(0.14), in: Capsule())

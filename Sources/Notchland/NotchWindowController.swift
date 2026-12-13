@@ -755,6 +755,8 @@ final class NotchState {
         }
     }
     /// Sözler yerine Spotify çalma sırası gösteriliyor (kalıcı değil).
+    /// İki kaynak çalarken tek oynatıcı (sözler, sıra, indirme) görünümüne dönmek için.
+    var dualClassic = false
     var showQueue = false {
         didSet { if showQueue { showLyrics = false } }
     }
