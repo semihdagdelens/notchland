@@ -402,14 +402,39 @@ private struct HUDSettings: View {
             Section {
                 Toggle("Ajan bitirince veya seni bekleyince göster", isOn: $settings.agentAlerts)
                     .disabled(!settings.showAgentsTab)
+                LimitBridgeRow()
             } header: {
                 Text("AI ajanları")
             } footer: {
-                Text("Genel ayarlarda “AI ajanları” sekmesi açıkken çalışır. Yalnızca 20 saniyeden uzun süren işlerin bitişi gösterilir. Claude Code konuşmaları okunmaz, yalnızca oturum durumu okunur.")
+                Text("Genel ayarlarda “AI ajanları” sekmesi açıkken çalışır. Yalnızca 20 saniyeden uzun süren işlerin bitişi gösterilir. Claude Code konuşmaları okunmaz, yalnızca oturum durumu okunur. Limit köprüsü Claude Code'un ~/.claude/settings.json dosyasına statusline komutu ekler (yedeği alınır) ve yalnızca limit yüzdelerini kaydeder.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Claude limit çubukları için Claude Code statusline köprüsünü kurar/kaldırır.
+private struct LimitBridgeRow: View {
+    @State private var state = ClaudeLimitBridge.state
+    @State private var error: String?
+
+    var body: some View {
+        LabeledContent("Claude limiti (5 saat / hafta)") {
+            switch state {
+            case .installed:
+                Button("Kaldır") { ClaudeLimitBridge.uninstall(); state = ClaudeLimitBridge.state }
+            case .notInstalled:
+                Button("Kur") { error = ClaudeLimitBridge.install(); state = ClaudeLimitBridge.state }
+            case .otherStatusLine:
+                Text("Başka statusline tanımlı").foregroundStyle(.secondary)
+            }
+        }
+        if let error { Text(error).font(.caption).foregroundStyle(.red) }
+        if state == .installed {
+            Text("Çubuklar, bir Claude Code oturumu yanıt aldıkça tazelenir (yeni oturum başlatmak gerekebilir).")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 

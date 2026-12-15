@@ -6,6 +6,13 @@ struct AgentsView: View {
     let agents: AgentMonitor
 
     var body: some View {
+        VStack(spacing: 4) {
+            if let limits = agents.limits { LimitBars(limits: limits) }
+            content
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         if agents.sessions.isEmpty && agents.cursor == nil {
             Text("Çalışan ajan oturumu yok")
                 .foregroundStyle(.secondary)
@@ -139,5 +146,45 @@ private struct RobotCard: View {
         .buttonStyle(.plain)
         .help(help)
         .onHover { if $0 { spinCount += 1 } }
+    }
+}
+
+/// Claude'un 5 saatlik ve haftalık kullanım çubukları; sıfırlanmaya kalan süre yanında yazar.
+private struct LimitBars: View {
+    let limits: ClaudeLimits
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            HStack(spacing: 14) {
+                if let window = limits.fiveHour { bar("5 saat", window, now: context.date) }
+                if let window = limits.sevenDay { bar("Hafta", window, now: context.date) }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 2)
+        }
+    }
+
+    private func bar(_ title: String, _ window: ClaudeLimits.Window, now: Date) -> some View {
+        let used = window.used(at: now)
+        let color: Color = used >= 90 ? .red : used >= 70 ? .orange : .green
+        return HStack(spacing: 6) {
+            Text(title).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.secondary)
+            Capsule().fill(.white.opacity(0.12)).frame(height: 5)
+                .overlay(alignment: .leading) {
+                    GeometryReader { geometry in
+                        Capsule().fill(color).frame(width: geometry.size.width * min(used, 100) / 100)
+                    }
+                }
+            Text("%\(Int(used.rounded()))").font(.system(size: 9.5, weight: .medium).monospacedDigit())
+            Text(Self.remaining(until: window.resetsAt, now: now))
+                .font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .help("Sıfırlanma: \(window.resetsAt.formatted(date: .abbreviated, time: .shortened))")
+    }
+
+    private static func remaining(until date: Date, now: Date) -> String {
+        let minutes = max(0, Int(date.timeIntervalSince(now) / 60))
+        if minutes >= 1440 { return "\(minutes / 1440) g \(minutes % 1440 / 60) sa" }
+        return minutes >= 60 ? "\(minutes / 60) sa \(minutes % 60) dk" : "\(minutes) dk"
     }
 }
