@@ -8,6 +8,17 @@ MacBook'un çentiğini (notch) etkileşimli bir panele dönüştüren macOS men�
 
 SwiftUI + AppKit ile yazılmıştır, macOS 14 veya üstü gerekir.
 
+**Windows sürümü de var:** Windows'ta çentik olmadığı için Notchland ekranın üst ortasında duran siyah bir ada olarak çalışır. [Notchland.exe'yi indir](https://github.com/semihdagdelens/notchland/releases/latest/download/Notchland.exe) ve çalıştır; kurulum gerekmez, kendini günceller. Ayrıntılar aşağıda, [Windows](#windows) bölümünde.
+
+## Ekran görüntüleri
+
+<table>
+  <tr><td width="50%"><img src="docs/assets/canli-etkinlik.jpg" alt="Kapalı çentik: kapak ve ses dalgası"><br><sub>Kapalı çentik: kapak ve ses dalgası</sub></td><td width="50%"><img src="docs/assets/ana-sayfa.jpg" alt="Ana sayfa: medya ve şarkı sözleri"><br><sub>Ana sayfa: medya ve şarkı sözleri</sub></td></tr>
+  <tr><td width="50%"><img src="docs/assets/takvim.jpg" alt="Takvim ve hava durumu"><br><sub>Takvim ve hava durumu</sub></td><td width="50%"><img src="docs/assets/pano.jpg" alt="Pano geçmişi"><br><sub>Pano geçmişi</sub></td></tr>
+  <tr><td width="50%"><img src="docs/assets/format-carki.jpg" alt="Format çarkı"><br><sub>Format çarkı</sub></td><td width="50%"><img src="docs/assets/sistem.jpg" alt="Sistem"><br><sub>Sistem</sub></td></tr>
+  <tr><td width="50%"><img src="docs/assets/hesap.jpg" alt="Hesap makinesi"><br><sub>Hesap makinesi</sub></td><td width="50%"><img src="docs/assets/kisayollar.jpg" alt="Kısayollar"><br><sub>Kısayollar</sub></td></tr>
+</table>
+
 ## Özellikler
 
 **Kapalı çentikte**
@@ -42,7 +53,7 @@ SwiftUI + AppKit ile yazılmıştır, macOS 14 veya üstü gerekir.
 
 Panelin boyutu, sekmelerin yeri (çentiğin solu, sağı veya panelin altı) ve sırası da Ayarlar'dan değiştirilebilir. Hepsi menü çubuğundaki simgeden açılan **Ayarlar** penceresinden açılıp kapatılabilir.
 
-## Kurulum
+## Kurulum (Mac)
 
 Gereksinimler: macOS 14+, Xcode komut satırı araçları (Swift 5.10+).
 
@@ -57,6 +68,14 @@ Gereksinimler: macOS 14+, Xcode komut satırı araçları (Swift 5.10+).
 Yalnızca paketi oluşturmak için `./scripts/build-app.sh` kullanılır; çıktı `build/Notchland.app` olur.
 
 `setup-signing.sh` çalıştırılmazsa uygulama ad-hoc imzalanır; bu durumda Erişilebilirlik gibi izinler her derlemede sıfırlanır.
+
+## Windows
+
+Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. En yeni sürümü [Sürümler](https://github.com/semihdagdelens/notchland/releases) sayfasından ya da doğrudan [buradan](https://github.com/semihdagdelens/notchland/releases/latest/download/Notchland.exe) indir, `Notchland.exe`'yi çalıştır. .NET kurmak gerekmez, exe'nin içinde gelir. Fareyi adanın üzerine getirince ya da **Ctrl+Alt+N**'ye basınca açılır.
+
+Mac sürümünün çoğu orada da var: medya kontrolü (Spotify ile tarayıcı birlikte çalarken ikiye bölünen oynatıcı), Spotify sırası, takvim ve hava durumu, pano, raf, indirilenler, sistem, notlar, hesap makinesi, format çarkı, video bağlantısından MP3 / MP4 indirme ve kısayollar. Takvim etkinlikleri, şarkı sözleri, dikte, Koci, bildirim yansıtma ve AI ajanları yalnızca Mac'te.
+
+Exe henüz imzasız olduğundan Windows ilk açılışta uyarabilir; SmartScreen'de **Ek bilgi → Yine de çalıştır** yeterli. Özelliklerin tamamı, kısayollar, güncelleme ve kaynaktan derleme için [windows/README.md](windows/README.md)'ye bak.
 
 ## İzinler
 
@@ -77,6 +96,7 @@ Her özellik yalnızca gerektiğinde izin ister:
 - Yerel veriler `~/Library/Application Support/Notchland/` altında durur (pano geçmişi, raf, şarkı ritimleri, dinleme geçmişi).
 - AI ajanları sekmesi açıkken `~/.claude/sessions/` altındaki oturum durumu dosyaları okunur; konuşma kayıtlarına dokunulmaz, hiçbir şey dışarı gönderilmez.
 - Hava durumu için [Open-Meteo](https://open-meteo.com), şarkı sözleri için [LRCLIB](https://lrclib.net) kullanılır; ikisi de anahtar gerektirmez.
+- Windows sürümünde veriler `%APPDATA%\Notchland\` altında durur; güncellemeler için yalnızca GitHub'daki sürüm listesine bakılır.
 
 ## Teşekkür
 
