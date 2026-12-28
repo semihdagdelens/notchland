@@ -391,6 +391,14 @@ final class NotchWindowController {
         state.onConvert = { [weak self] urls in self?.formatWheel.open(urls) }
         formatWheel.onDownloadActive = { [weak self] active in self?.state.isDownloading = active }
         state.onCancelDownload = { [weak self] in self?.formatWheel.cancelDownloads() }
+        state.onDownloadURL = { [weak self] url, format in
+            guard let self else { return }
+            guard ExternalTool.ytDlp.path != nil else {
+                self.formatWheel.onNotice?("yt-dlp kurulu değil", "brew install yt-dlp ffmpeg")
+                return
+            }
+            self.formatWheel.download(url, as: format)
+        }
         state.onDownloadTrack = { [weak self] track, format in
             Task { @MainActor in
                 guard let self else { return }
@@ -738,6 +746,7 @@ final class NotchState {
     /// Bir MP3/MP4 indirmesi sürüyor; ana sayfadaki düğmeler "İptal"e döner.
     var isDownloading = false
     @ObservationIgnored var onCancelDownload: (() -> Void)?
+    @ObservationIgnored var onDownloadURL: ((URL, FileFormat) -> Void)?
     @ObservationIgnored var onDownloadTrack: ((MediaController.Track, FileFormat) -> Void)?
     /// Fare kapalı notch'un üzerinde (açılma gecikmesi sırasında hafif büyüme).
     var isHovering = false

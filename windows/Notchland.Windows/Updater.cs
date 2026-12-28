@@ -130,6 +130,11 @@ static class Updater
         {
             throw new UpdateException("Notchland'in klasörüne yazılamıyor; exe'yi Masaüstü gibi bir klasöre taşı");
         }
+        catch (IOException ex)
+        {
+            Program.Log(ex);
+            throw new UpdateException("Güncelleme dosyası yazılamadı; disk dolu ya da dosya kilitli olabilir");
+        }
 
         // Yarım ya da bozuk indirme exe'nin yerine geçmesin.
         var info = new FileInfo(fresh);
@@ -145,17 +150,40 @@ static class Updater
             throw new UpdateException("İndirilen dosya bozuk, sonra yeniden denenecek");
         }
 
-        try
+        // Yeni indirilen imzasız exe'yi antivirüs (Defender) birkaç saniye tarayıp kilitleyebilir; bu yüzden birkaç kez denenir.
+        // Klasör yazılamıyorsa (UnauthorizedAccess) beklemenin anlamı yok.
+        Exception? last = null;
+        for (int attempt = 0; attempt < 6; attempt++)
         {
-            if (File.Exists(old)) File.Delete(old);
-            File.Move(exe, old);
-            File.Move(fresh, exe);
+            try
+            {
+                if (File.Exists(old)) File.Delete(old);
+                File.Move(exe, old);
+                File.Move(fresh, exe);
+                last = null;
+                break;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                last = ex;
+                break;
+            }
+            catch (IOException ex)
+            {
+                last = ex;
+                // Yarıda kaldıysa eski exe yerine dönsün.
+                try { if (!File.Exists(exe) && File.Exists(old)) File.Move(old, exe); } catch { }
+                await Task.Delay(1500);
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        if (last != null)
         {
-            // Yarıda kaldıysa eski exe yerine dönsün.
             try { if (!File.Exists(exe) && File.Exists(old)) File.Move(old, exe); } catch { }
-            throw new UpdateException("Notchland'in klasörüne yazılamıyor; exe'yi Masaüstü gibi bir klasöre taşı");
+            try { File.Delete(fresh); } catch { }
+            Program.Log(last);
+            throw new UpdateException(last is UnauthorizedAccessException
+                ? "Notchland'in klasörüne yazılamıyor; exe'yi Masaüstü gibi bir klasöre taşı"
+                : "Dosya başka bir program tarafından kullanılıyor (antivirüs tarıyor olabilir); biraz sonra yeniden dene");
         }
 
         Process.Start(new ProcessStartInfo(exe, $"--updated {version}") { UseShellExecute = false });

@@ -35,6 +35,8 @@ final class AgentMonitor {
 
     private(set) var sessions: [Session] = []
     private(set) var cursor: NSRunningApplication?
+    /// Claude abonelik limitleri; köprü kurulu değilse veya henüz veri gelmediyse nil.
+    private(set) var limits: ClaudeLimits?
 
     /// Uzun bir iş bitti veya bir oturum kullanıcıyı bekliyor.
     @ObservationIgnored var onNotice: ((NotificationMirror.Notice) -> Void)?
@@ -47,6 +49,7 @@ final class AgentMonitor {
             timer = nil
             sessions = []
             cursor = nil
+            limits = nil
             hosts = [:]
             hasSampled = false
             guard isEnabled else { return }
@@ -90,6 +93,9 @@ final class AgentMonitor {
 
         let cursor = NSRunningApplication.runningApplications(withBundleIdentifier: Self.cursorBundleID).first
         if cursor != self.cursor { self.cursor = cursor }
+
+        let limits = ClaudeLimits.load()
+        if limits != self.limits { self.limits = limits }
     }
 
     private func notifyChanges(from previous: [Session], to current: [Session]) {

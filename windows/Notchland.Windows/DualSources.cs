@@ -11,13 +11,16 @@ using Windows.Media.Control;
 
 namespace Notchland;
 
-/// Spotify ve tarayıcıdaki video aynı anda çalarken her birini ayrı yönetir: kendi oynat/duraklat, sarma, döngü ve ses.
+/// İki kaynak aynı anda çalarken her birini ayrı yönetir: kendi oynat/duraklat, sarma, döngü ve ses.
+/// Kaynaklar Spotify + bir tarayıcı ya da iki ayrı tarayıcı (Chrome + Edge gibi) olabilir. Aynı tarayıcının sekmeleri
+/// Windows'ta tek medya oturumu olarak göründüğü için ayrılamaz.
 /// Oturumlar Windows'un medya denetimlerinden (SMTC), ses düzeyi uygulama başına Core Audio oturumlarından gelir.
 sealed class DualSources
 {
     public sealed class Source
     {
-        public string Title = "", Artist = "";
+        public string Title = "", Artist = "", Label = "";
+        public bool IsSpotify;
         public BitmapSource? Art;
         public bool IsPlaying, IsLooping;
         public double Volume = 1;
@@ -44,14 +47,16 @@ sealed class DualSources
     DateTimeOffset lastLoop;
     bool refreshing;
 
-    public Source? Spotify { get; private set; }
-    public Source? Browser { get; private set; }
-    /// 0 Spotify, 1 tarayıcı; diğeri sessize alınmıştır.
+    /// Sağ yarı (taraf 0): Spotify, yoksa ikinci tarayıcı.
+    public Source? Right { get; private set; }
+    /// Sol yarı (taraf 1): tarayıcı.
+    public Source? Left { get; private set; }
+    /// 0 sağ, 1 sol; diğeri sessize alınmıştır.
     public int? Solo { get; private set; }
     double savedVolume;
 
-    public bool IsDual => Spotify != null && Browser != null;
-    public bool AnyPlaying => Spotify?.IsPlaying == true || Browser?.IsPlaying == true;
+    public bool IsDual => Right != null && Left != null;
+    public bool AnyPlaying => Right?.IsPlaying == true || Left?.IsPlaying == true;
     public event Action? Changed;
 
     public DualSources(Dispatcher ui) => this.ui = ui;
@@ -67,10 +72,10 @@ sealed class DualSources
         await RefreshAsync();
     }
 
-    static readonly (string Key, string[] Processes)[] Browsers =
+    static readonly (string Key, string[] Processes, string Label)[] Browsers =
     {
-        ("chrome", new[] { "chrome" }), ("msedge", new[] { "msedge" }), ("edge", new[] { "msedge" }),
-        ("firefox", new[] { "firefox" }), ("brave", new[] { "brave" }), ("opera", new[] { "opera" }),
+        ("chrome", new[] { "chrome" }, "Chrome"), ("msedge", new[] { "msedge" }, "Edge"), ("edge", new[] { "msedge" }, "Edge"),
+        ("firefox", new[] { "firefox" }, "Firefox"), ("brave", new[] { "brave" }, "Brave"), ("opera", new[] { "opera" }, "Opera"),
     };
 
     async Task RefreshAsync()
@@ -81,21 +86,25 @@ sealed class DualSources
         {
             var sessions = manager.GetSessions().ToList();
             var spotify = sessions.FirstOrDefault(s => s.SourceAppUserModelId.Contains("spotify", StringComparison.OrdinalIgnoreCase));
-            GlobalSystemMediaTransportControlsSession? browser = null;
-            string[] browserProcesses = Array.Empty<string>();
+            // Her tarayıcı uygulamasından en çok bir oturum; çalanlar ve ekranda olanlar önde, yerler oynamasın.
+            var shown = new[] { Left?.Label, Right?.Label };
+            var browsers = new List<(GlobalSystemMediaTransportControlsSession Session, (string Key, string[] Processes, string Label) Match)>();
             foreach (var s in sessions.OrderByDescending(IsPlaying))
             {
                 var id = s.SourceAppUserModelId.ToLowerInvariant();
                 var match = Browsers.FirstOrDefault(b => id.Contains(b.Key));
-                if (match.Key == null) continue;
-                browser = s;
-                browserProcesses = match.Processes;
-                break;
+                if (match.Key == null || browsers.Any(b => b.Match.Label == match.Label)) continue;
+                browsers.Add((s, match));
             }
-            var newSpotify = spotify == null ? null : await ReadAsync(spotify, Spotify, new[] { "spotify" });
-            var newBrowser = browser == null ? null : await ReadAsync(browser, Browser, browserProcesses);
-            Spotify = newSpotify;
-            Browser = newBrowser;
+            browsers = browsers.OrderByDescending(b => IsPlaying(b.Session)).ThenByDescending(b => shown.Contains(b.Match.Label)).ToList();
+            var leftPick = browsers.Count > 0 ? browsers[0] : default;
+            var rightBrowser = spotify == null && browsers.Count > 1 ? browsers[1] : default;
+            var oldLeft = Left; var oldRight = Right;
+            Source? newLeft = leftPick.Session == null ? null : await ReadAsync(leftPick.Session, SamePrevious(oldLeft, oldRight, leftPick.Match.Label), leftPick.Match.Processes, leftPick.Match.Label, false);
+            Source? newRight = spotify != null ? await ReadAsync(spotify, SamePrevious(oldLeft, oldRight, "Spotify"), new[] { "spotify" }, "Spotify", true)
+                : rightBrowser.Session == null ? null : await ReadAsync(rightBrowser.Session, SamePrevious(oldLeft, oldRight, rightBrowser.Match.Label), rightBrowser.Match.Processes, rightBrowser.Match.Label, false);
+            Left = newLeft;
+            Right = newRight;
             if (Solo != null && !IsDual) Solo = null;
             Changed?.Invoke();
         }
@@ -103,15 +112,17 @@ sealed class DualSources
         finally { refreshing = false; }
     }
 
+    static Source? SamePrevious(Source? a, Source? b, string label) => a?.Label == label ? a : b?.Label == label ? b : null;
+
     static bool IsPlaying(GlobalSystemMediaTransportControlsSession s)
     {
         try { return s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
         catch { return false; }
     }
 
-    async Task<Source> ReadAsync(GlobalSystemMediaTransportControlsSession session, Source? previous, string[] processes)
+    async Task<Source> ReadAsync(GlobalSystemMediaTransportControlsSession session, Source? previous, string[] processes, string label, bool isSpotify)
     {
-        var src = new Source { Session = session, Processes = processes, IsLooping = previous?.IsLooping ?? false };
+        var src = new Source { Session = session, Processes = processes, Label = label, IsSpotify = isSpotify, IsLooping = previous?.IsLooping ?? false };
         try
         {
             var p = await session.TryGetMediaPropertiesAsync();
@@ -160,7 +171,7 @@ sealed class DualSources
 
     // MARK: - Eylemler
 
-    public Source? Get(int side) => side == 0 ? Spotify : Browser;
+    public Source? Get(int side) => side == 0 ? Right : Left;
 
     public void PlayPause(int side)
     {
@@ -203,7 +214,7 @@ sealed class DualSources
     /// Tarayıcılar tekrar modunu desteklemediği için sona yaklaşınca başa sarılır.
     void LoopTick()
     {
-        foreach (var s in new[] { Spotify, Browser })
+        foreach (var s in new[] { Right, Left })
         {
             if (s == null || !s.IsLooping || !s.IsPlaying || s.Duration <= TimeSpan.FromSeconds(3)) continue;
             if (s.Duration - s.Elapsed < TimeSpan.FromSeconds(0.6) && DateTimeOffset.Now - lastLoop > TimeSpan.FromSeconds(2))

@@ -4,7 +4,9 @@ Windows'ta çentik olmadığı için Notchland burada ekranın üst ortasında d
 
 Windows 10 (2004 ve sonrası) ya da Windows 11 gerekir. Kurulum yok: `Notchland.exe`'yi çalıştırman yeterli. .NET kurmana da gerek yok, exe'nin içinde geliyor.
 
-> İlk açılışta Windows SmartScreen "tanınmayan uygulama" diyebilir: **Ek bilgi → Yine de çalıştır**. Exe imzasız olduğu için bu uyarı çıkıyor.
+> Exe henüz imzasız olduğu için Windows ilk açılışta uyarabilir:
+> - **SmartScreen** "tanınmayan uygulama" derse: **Ek bilgi → Yine de çalıştır**.
+> - **Akıllı Uygulama Denetimi** (Windows 11) "bu uygulamanın bir bölümünü engelledi" derse çalıştır seçeneği yoktur; imzasız uygulamaları sormadan engeller. Çözüm: Ayarlar › Gizlilik ve güvenlik › Windows Güvenliği › Uygulama ve tarayıcı denetimi › Akıllı Uygulama Denetimi ayarları › **Kapalı**. Dikkat: kapatınca Windows'u sıfırlamadan geri açılamaz. Kalıcı çözüm exe'nin imzalanmasıdır.
 
 ## Özellikler
 

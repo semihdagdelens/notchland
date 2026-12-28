@@ -27,7 +27,7 @@ sealed class IslandWindow : Window
     public SystemStats Stats { get; } = new();
     public NotesStore Notes { get; } = new();
     public ConversionHistory History { get; } = new();
-    public FormatWheel Wheel { get; }
+    public FormatWheel? Wheel { get; private set; }
     public HotkeyManager? Hotkeys { get; private set; }
 
     const double WindowWidth = 960, WindowHeight = 420;
@@ -214,7 +214,19 @@ sealed class IslandWindow : Window
         openTimer.Tick += (_, _) =>
         {
             openTimer.Stop();
-            if (!expanded && CursorOverIsland(2)) { RememberForeground(); Expand(false); }
+            if (!expanded && CursorOverIsland(2))
+            {
+                RememberForeground();
+                Expand(false);
+                // Fareyle açılınca da klavye (↓ ↑ ← → Enter) çalışsın diye pencere öne alınır; kapanınca odak öndeki uygulamaya döner.
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                {
+                    if (!expanded || dragging || outgoingDrag) return;
+                    var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                    if (handle != IntPtr.Zero) Native.ForceForeground(handle);
+                    Focus();
+                }));
+            }
         };
         hoverPoll.Tick += (_, _) => PollHover();
         barTimer.Tick += (_, _) => DanceBars();
@@ -719,10 +731,10 @@ sealed class IslandWindow : Window
     void OnDualChanged()
     {
         static Brush Cover(DualSources.Source? s) => s?.Art == null ? UI.Card : new ImageBrush(s.Art) { Stretch = Stretch.UniformToFill };
-        dualLeft.Background = Cover(Dual.Browser);
-        dualRight.Background = Cover(Dual.Spotify);
-        dualLeft.Opacity = Dual.Browser?.IsPlaying == true ? 1 : 0.55;
-        dualRight.Opacity = Dual.Spotify?.IsPlaying == true ? 1 : 0.55;
+        dualLeft.Background = Cover(Dual.Left);
+        dualRight.Background = Cover(Dual.Right);
+        dualLeft.Opacity = Dual.Left?.IsPlaying == true ? 1 : 0.55;
+        dualRight.Opacity = Dual.Right?.IsPlaying == true ? 1 : 0.55;
         if (!expanded) ShowCollapsedState();
     }
 

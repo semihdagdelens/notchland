@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LegacyMigration.run()
+        ClaudeLimitBridge.repairIfNeeded()
         notchController = NotchWindowController()
         notchController?.show()
         setupStatusItem()
