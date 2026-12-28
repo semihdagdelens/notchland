@@ -49,6 +49,15 @@ enum ClaudeLimitBridge {
     private static let settingsURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".claude/settings.json")
 
+    /// Claude Code komutu kabukta çalıştırır; "Application Support"taki boşluk yüzünden yol tırnaklı olmalı.
+    private static var command: String { "'" + scriptURL.path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
+    /// İlk sürüm yolu tırnaksız yazıyordu; o da bizim komutumuz sayılır.
+    private static func isOurs(_ line: [String: Any]) -> Bool {
+        let current = line["command"] as? String
+        return current == command || current == scriptURL.path
+    }
+
     /// Betik yalnızca `rate_limits` alanını çıkarır; yoksa dosyaya dokunmaz.
     private static let script = """
         #!/bin/sh
@@ -66,30 +75,38 @@ enum ClaudeLimitBridge {
     static var state: State {
         guard let settings = readSettings() else { return .notInstalled }
         guard let line = settings["statusLine"] as? [String: Any] else { return .notInstalled }
-        return (line["command"] as? String) == scriptURL.path ? .installed : .otherStatusLine
+        return isOurs(line) ? .installed : .otherStatusLine
     }
 
     /// Başarısızlıkta Türkçe hata metni döner.
     @discardableResult
     static func install() -> String? {
         guard var settings = readSettings() else { return "settings.json okunamadı" }
-        if let line = settings["statusLine"] as? [String: Any], (line["command"] as? String) != scriptURL.path {
+        if let line = settings["statusLine"] as? [String: Any], !isOurs(line) {
             return "Zaten bir statusline tanımlı; üzerine yazılmadı"
         }
         do {
             try FileManager.default.createDirectory(at: supportDirectory, withIntermediateDirectories: true)
             try script.write(to: scriptURL, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
-            if let original = try? Data(contentsOf: settingsURL) {
+            /// Onarımda yedek ezilmesin: köprüden önceki ayar korunur.
+            if settings["statusLine"] == nil, let original = try? Data(contentsOf: settingsURL) {
                 try original.write(to: settingsURL.appendingPathExtension("notchland-yedek"))
             }
-            settings["statusLine"] = ["type": "command", "command": scriptURL.path]
+            settings["statusLine"] = ["type": "command", "command": command]
             let data = try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys])
             try data.write(to: settingsURL, options: .atomic)
             return nil
         } catch {
             return error.localizedDescription
         }
+    }
+
+    /// Tırnaksız kurulmuş eski komut hiç çalışmaz; açılışta düzeltilir.
+    static func repairIfNeeded() {
+        guard let line = readSettings()?["statusLine"] as? [String: Any],
+              (line["command"] as? String) == scriptURL.path else { return }
+        install()
     }
 
     static func uninstall() {
